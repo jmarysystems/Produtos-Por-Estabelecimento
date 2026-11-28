@@ -1,8 +1,9 @@
-// Estoque por estabelecimento: uma coluna de estoque para cada loja.
-import { sb, listar, atualizar } from '../api.js?v=20261128e';
-import * as ui from '../ui.js?v=20261128e';
+// Estoque por estabelecimento: colunas de estoque por loja, ordenação e Excel.
+import { sb, listar, atualizar } from '../api.js?v=20261128f';
+import * as ui from '../ui.js?v=20261128f';
 
 const TAMANHO = 100;
+const MAX_EXPORT = 30000;
 
 const separar = (loja) => {
   const nome = loja.nome || '';
@@ -12,6 +13,8 @@ const separar = (loja) => {
   }
   return { codigo: nome, cidade: loja.nome_fantasia || '' };
 };
+
+const limparTermo = (t) => String(t || '').replace(/[%,()]/g, ' ').trim();
 
 export async function render(raiz, ctx) {
   ctx.setTitulo('Estoque por Estabelecimento');
@@ -24,13 +27,15 @@ export async function render(raiz, ctx) {
   let termo = '';
   let campo = 'todos';
   let situacao = 'ativo';
+  let ordenar = 'sku';          // 'sku' | id da loja
   let carregados = [];
-  let vinculos = new Map();   // `${produto_id}:${loja_id}` -> { id, estoque }
+  let vinculos = new Map();
   let total = 0;
+  let exportando = false;
 
   raiz.innerHTML = `
     <div class="cartao" style="margin-bottom:16px">
-      <div class="grade grade-3" style="max-width:980px">
+      <div class="grade grade-3" style="max-width:1200px">
         <label class="campo"><span>Filtrar</span>
           <input type="search" id="filtro" placeholder="SKU, EAN ou descrição"></label>
         <label class="campo"><span>Situação</span>
@@ -46,13 +51,22 @@ export async function render(raiz, ctx) {
             <option value="ean">EAN</option>
             <option value="descricao">Descrição</option>
           </select></label>
+        <label class="campo"><span>Ordenar por</span>
+          <select id="ordenar">
+            <option value="sku" selected>SKU</option>
+            ${colunas.map((c) => `<option value="${ui.esc(c.id)}">${
+              ui.esc(c.codigo)} — maior estoque primeiro</option>`).join('')}
+          </select></label>
       </div>
     </div>
 
     <div class="cartao">
       <div class="cartao-topo">
         <h2>Estoque por estabelecimento</h2>
-        <span class="sub" id="resumo"></span>
+        <div class="linha-acoes">
+          <span class="sub" id="resumo"></span>
+          <button type="button" class="botao-pequeno" id="exportar">Exportar Excel</button>
+        </div>
       </div>
       <div id="tabela"></div>
       <div class="linha-acoes" style="margin-top:12px;justify-content:center">
@@ -63,28 +77,68 @@ export async function render(raiz, ctx) {
   const alvo = raiz.querySelector('#tabela');
   const resumo = raiz.querySelector('#resumo');
   const botaoMais = raiz.querySelector('#mais');
+  const botaoExportar = raiz.querySelector('#exportar');
   const filtro = raiz.querySelector('#filtro');
   const situacaoSelect = raiz.querySelector('#situacao');
   const campoSelect = raiz.querySelector('#campo');
+  const ordenarSelect = raiz.querySelector('#ordenar');
 
-  function consulta(offset) {
-    let q = sb.from('produtos')
-      .select('id, sku, ean, descricao, unidade', { count: 'exact' });
-
-    if (situacao !== 'todos') q = q.eq('ativo', situacao === 'ativo');
-
+  // ---------------------------------------------------------------- consulta
+  function aplicarProdutoFiltros(q, prefixo = '') {
+    const p = prefixo ? `${prefixo}.` : '';
+    if (situacao !== 'todos') q = q.eq(`${p}ativo`, situacao === 'ativo');
     if (termo) {
-      if (campo === 'sku') q = q.eq('sku', termo);
-      else if (campo === 'ean') q = q.eq('ean', termo);
-      else if (campo === 'descricao') q = q.ilike('descricao', `%${termo}%`);
-      else q = q.or(`sku.ilike.%${termo}%,ean.ilike.%${termo}%,descricao.ilike.%${termo}%`);
+      if (campo === 'sku') q = q.eq(`${p}sku`, termo);
+      else if (campo === 'ean') q = q.eq(`${p}ean`, termo);
+      else if (campo === 'descricao') q = q.ilike(`${p}descricao`, `%${termo}%`);
+      else if (prefixo) {
+        q = q.or(`sku.ilike.%${termo}%,ean.ilike.%${termo}%,descricao.ilike.%${termo}%`,
+          { foreignTable: prefixo });
+      } else {
+        q = q.or(`sku.ilike.%${termo}%,ean.ilike.%${termo}%,descricao.ilike.%${termo}%`);
+      }
     }
-
-    return q.order('sku').range(offset, offset + TAMANHO - 1);
+    return q;
   }
 
-  async function carregarVinculos(itens) {
-    const ids = itens.map((p) => p.id);
+  async function pagina(offset) {
+    if (ordenar === 'sku') {
+      let q = sb.from('produtos')
+        .select('id, sku, ean, descricao, unidade', { count: 'exact' });
+      q = aplicarProdutoFiltros(q);
+      const { data, count, error } = await q.order('sku').range(offset, offset + TAMANHO - 1);
+      if (error) throw new Error(error.message);
+      return { itens: data || [], total: count || 0, base: null };
+    }
+
+    // ordenado pelo estoque de uma loja
+    let q = sb.from('produto_por_estabelecimento')
+      .select('id, estoque, produto_id, produtos!inner(id, sku, ean, descricao, unidade)',
+        { count: 'exact' })
+      .eq('loja_id', ordenar);
+
+    q = aplicarProdutoFiltros(q, 'produtos');
+    const { data, count, error } = await q
+      .order('estoque', { ascending: false })
+      .range(offset, offset + TAMANHO - 1);
+
+    if (error) throw new Error(error.message);
+    return {
+      itens: (data || []).map((v) => ({ ...v.produtos })),
+      total: count || 0,
+      base: data || [],
+    };
+  }
+
+  async function carregarVinculos(itens, base) {
+    if (base) {
+      for (const v of base) {
+        vinculos.set(`${v.produto_id}:${ordenar}`, v);
+      }
+    }
+
+    const ids = itens.map((p) => p.id).filter((id) => ![...vinculos.keys()].some(
+      (chave) => chave.startsWith(`${id}:`) && chave.split(':')[1] !== ordenar));
     if (!ids.length) return;
 
     const { data, error } = await sb.from('produto_por_estabelecimento')
@@ -92,9 +146,7 @@ export async function render(raiz, ctx) {
       .in('produto_id', ids);
 
     if (error) throw new Error(error.message);
-    for (const v of data || []) {
-      vinculos.set(`${v.produto_id}:${v.loja_id}`, v);
-    }
+    for (const v of data || []) vinculos.set(`${v.produto_id}:${v.loja_id}`, v);
   }
 
   async function carregar(resetar) {
@@ -103,20 +155,21 @@ export async function render(raiz, ctx) {
     alvo.innerHTML = '<div class="carregando">Carregando…</div>';
 
     try {
-      const { data, count, error } = await consulta(carregados.length);
-      if (error) throw new Error(error.message);
-
-      carregados = carregados.concat(data || []);
-      total = count || 0;
-      await carregarVinculos(data || []);
+      const resp = await pagina(carregados.length);
+      carregados = carregados.concat(resp.itens);
+      total = resp.total;
+      await carregarVinculos(resp.itens, resp.base);
       desenhar();
     } catch (erro) {
       alvo.innerHTML = `<div class="erro">${ui.esc(erro.message)}</div>`;
     }
   }
 
+  // ---------------------------------------------------------------- tabela
   function desenhar() {
-    resumo.textContent = `${ui.num(carregados.length, 0)} de ${ui.num(total, 0)} produto(s)`;
+    const base = ordenar === 'sku' ? null : colunas.find((c) => c.id === ordenar);
+    resumo.textContent = `${ui.num(carregados.length, 0)} de ${ui.num(total, 0)} produto(s)`
+      + (base ? ` · ordenado por ${base.codigo}` : '');
 
     if (!carregados.length) {
       alvo.innerHTML = ui.vazio('Nenhum produto encontrado com esse filtro.');
@@ -140,8 +193,8 @@ export async function render(raiz, ctx) {
             <th rowspan="2">EAN</th>
             <th rowspan="2">Descrição</th>
             <th rowspan="2">Un.</th>
-            ${colunas.map((c) => `<th class="num">${ui.esc(c.codigo)}
-              <br><span class="sub">${ui.esc(c.cidade)}</span></th>`).join('')}
+            ${colunas.map((c) => `<th class="num ${c.id === ordenar ? 'ordenado' : ''}">${
+              ui.esc(c.codigo)}<br><span class="sub">${ui.esc(c.cidade)}</span></th>`).join('')}
           </tr>
           <tr>
             ${colunas.map(() => '<th class="num sub">ESTOQUE</th>').join('')}
@@ -157,11 +210,11 @@ export async function render(raiz, ctx) {
               const v = vinculos.get(`${p.id}:${c.id}`);
               const valor = v ? Number(v.estoque) || 0 : null;
               if (valor === null) return '<td class="num sub">—</td>';
-              const celula = ui.num(valor, 3);
+              const texto = ui.num(valor, 3);
               return `<td class="num">${podeEditar && v
                 ? `<button type="button" class="botao-pequeno"
-                     data-estoque="${ui.esc(v.id)}" title="Alterar estoque">${celula}</button>`
-                : celula}</td>`;
+                     data-estoque="${ui.esc(v.id)}">${texto}</button>`
+                : texto}</td>`;
             }).join('')}
           </tr>`).join('')}
         </tbody>
@@ -223,16 +276,100 @@ export async function render(raiz, ctx) {
     }
   }
 
+  // ---------------------------------------------------------------- excel
+  async function exportar() {
+    if (exportando) return;
+    exportando = true;
+    botaoExportar.disabled = true;
+
+    try {
+      const linhas = [['SKU', 'EAN', 'Descrição', 'Un.',
+        ...colunas.map((c) => `${c.codigo} - ${c.cidade}`)]];
+
+      let offset = 0;
+      let baixados = 0;
+      const mapa = new Map();
+
+      while (offset < Math.min(total || MAX_EXPORT, MAX_EXPORT)) {
+        botaoExportar.textContent = `Exportando… ${baixados}`;
+        const resp = await pagina(offset);
+        if (!resp.itens.length) break;
+
+        const base = resp.base || [];
+        for (const v of base) mapa.set(`${v.produto_id}:${ordenar}`, v);
+
+        const ids = resp.itens.map((p) => p.id);
+        const faltam = ids.filter((id) => colunas.some(
+          (c) => !mapa.has(`${id}:${c.id}`)));
+
+        if (faltam.length) {
+          const { data } = await sb.from('produto_por_estabelecimento')
+            .select('id, produto_id, loja_id, estoque')
+            .in('produto_id', faltam);
+          for (const v of data || []) mapa.set(`${v.produto_id}:${v.loja_id}`, v);
+        }
+
+        for (const p of resp.itens) {
+          linhas.push([
+            p.sku || '', p.ean || '', p.descricao || '', p.unidade || '',
+            ...colunas.map((c) => {
+              const v = mapa.get(`${p.id}:${c.id}`);
+              return v ? Number(v.estoque) || 0 : '';
+            }),
+          ]);
+        }
+
+        baixados += resp.itens.length;
+        offset += resp.itens.length;
+        if (resp.itens.length < TAMANHO) break;
+      }
+
+      botaoExportar.textContent = 'Gerando arquivo…';
+
+      const XLSX = await import('https://cdn.sheetjs.com/xlsx-0.20.3/package/xlsx.mjs');
+      const planilha = XLSX.utils.aoa_to_sheet(linhas);
+      planilha['!cols'] = [
+        { wch: 12 }, { wch: 16 }, { wch: 48 }, { wch: 6 },
+        ...colunas.map(() => ({ wch: 18 })),
+      ];
+
+      const livro = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(livro, planilha, 'Estoque');
+
+      const dados = XLSX.write(livro, { bookType: 'xlsx', type: 'array' });
+      const blob = new Blob([dados], {
+        type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+      });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `estoque-por-estabelecimento-${new Date().toISOString().slice(0, 10)}.xlsx`;
+      a.click();
+      URL.revokeObjectURL(url);
+
+      ui.toast(`${baixados} produto(s) exportado(s).`);
+    } catch (erro) {
+      ui.toast(erro.message, 'erro');
+    } finally {
+      exportando = false;
+      botaoExportar.disabled = false;
+      botaoExportar.textContent = 'Exportar Excel';
+    }
+  }
+
+  // ---------------------------------------------------------------- eventos
   botaoMais.addEventListener('click', () => {
     botaoMais.disabled = true;
     carregar(false).finally(() => { botaoMais.disabled = false; });
   });
 
+  botaoExportar.addEventListener('click', exportar);
+
   let temporizador = null;
   filtro.addEventListener('input', () => {
     clearTimeout(temporizador);
     temporizador = setTimeout(() => {
-      termo = filtro.value.trim();
+      termo = limparTermo(filtro.value);
       carregar(true);
     }, 350);
   });
@@ -245,6 +382,11 @@ export async function render(raiz, ctx) {
   campoSelect.addEventListener('change', () => {
     campo = campoSelect.value;
     if (termo) carregar(true);
+  });
+
+  ordenarSelect.addEventListener('change', () => {
+    ordenar = ordenarSelect.value;
+    carregar(true);
   });
 
   await carregar(true);
