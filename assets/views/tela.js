@@ -1,37 +1,42 @@
-// Produtos por estabelecimento: escolhe a loja e mantém produtos com estoque.
-import { listar, criar, atualizar, excluir } from '../api.js?v=20261128a';
-import * as ui from '../ui.js?v=20261128a';
+// Produtos por estabelecimento: lojas, produtos vinculados e estoque.
+import { sb, listar, criar, atualizar, excluir } from '../api.js?v=20261128b';
+import * as ui from '../ui.js?v=20261128b';
+
+const TAMANHO = 100;
 
 export async function render(raiz, ctx) {
   ctx.setTitulo('Produtos por Estabelecimento');
 
   const podeEditar = ctx.pode('cotacao', 'editar') || ctx.pode('produtos', 'editar');
 
-  const [lojas, vinculos] = await Promise.all([
-    listar('arm_lojas', { ordem: 'nome' }),
-    listar('produto_por_estabelecimento'),
-  ]);
-
-  const porLoja = {};
-  for (const v of vinculos) {
-    (porLoja[v.loja_id] = porLoja[v.loja_id] || []).push(v);
-  }
-
-  const produtosPorId = new Map();
+  const lojas = await listar('arm_lojas', { ordem: 'nome' });
   let atual = lojas[0] || null;
 
+  let termo = '';
+  let campo = 'todos';       // todos | sku | ean | descricao | estabelecimento
+  let carregados = [];
+  let total = 0;
+
   raiz.innerHTML = `
+    <div class="cartao" style="margin-bottom:16px">
+      <div class="grade grade-3" style="max-width:980px">
+        <label class="campo"><span>Filtrar</span>
+          <input type="search" id="filtro" placeholder="SKU, EAN ou descrição"></label>
+        <label class="campo"><span>Consultar por</span>
+          <select id="campo">
+            <option value="todos" selected>Nenhum (todos os campos)</option>
+            <option value="sku">SKU</option>
+            <option value="ean">EAN</option>
+            <option value="descricao">Descrição</option>
+            <option value="estabelecimento">Estabelecimento</option>
+          </select></label>
+      </div>
+    </div>
+
     <div class="duas-colunas">
       <div class="cartao">
         <div class="cartao-topo"><h2>Estabelecimentos</h2></div>
-        <div class="lista-usuarios">
-          ${lojas.map((l) => `<button type="button" data-loja="${ui.esc(l.id)}"
-              class="${atual && l.id === atual.id ? 'ativo' : ''}">
-            <span><span class="nome">${ui.esc(l.nome)}</span><br>
-              <span class="doc">${ui.esc(l.nome_fantasia || '—')}</span></span>
-            <span class="sub">${(porLoja[l.id] || []).length}</span>
-          </button>`).join('') || ui.vazio('Nenhum estabelecimento cadastrado.')}
-        </div>
+        <div class="lista-usuarios" id="lojas"></div>
       </div>
 
       <div class="cartao">
@@ -40,78 +45,137 @@ export async function render(raiz, ctx) {
           ${podeEditar && atual ? '<button type="button" class="botao-primario" id="adicionar">Adicionar produto</button>' : ''}
         </div>
         <div id="lista"></div>
+        <div class="linha-acoes" style="margin-top:12px;justify-content:center">
+          <button type="button" class="botao-pequeno" id="mais" hidden>Carregar mais</button>
+        </div>
       </div>
     </div>`;
 
+  const painelLojas = raiz.querySelector('#lojas');
   const alvo = raiz.querySelector('#lista');
   const titulo = raiz.querySelector('#titulo-loja');
+  const botaoMais = raiz.querySelector('#mais');
+  const campoSelect = raiz.querySelector('#campo');
+  const filtro = raiz.querySelector('#filtro');
 
-  async function carregarProdutos(vinculosDaLoja) {
-    const faltando = vinculosDaLoja
-      .map((v) => v.produto_id)
-      .filter((id) => !produtosPorId.has(id));
+  const contagens = new Map();
 
-    if (faltando.length) {
-      const produtos = await listar('produtos', {
-        select: 'id, sku, ean, descricao, unidade',
-        in: ['id', faltando],
+  async function contarDaLoja(lojaId) {
+    const { count } = await sb.from('produto_por_estabelecimento')
+      .select('*', { count: 'exact', head: true })
+      .eq('loja_id', lojaId);
+    contagens.set(lojaId, count || 0);
+    return count || 0;
+  }
+
+  function desenharLojas() {
+    const t = termo.toLowerCase();
+    const visiveis = lojas.filter((l) => {
+      if (campo !== 'estabelecimento' || !t) return true;
+      return `${l.nome} ${l.nome_fantasia || ''}`.toLowerCase().includes(t);
+    });
+
+    painelLojas.innerHTML = visiveis.length ? visiveis.map((l) => `
+      <button type="button" data-loja="${ui.esc(l.id)}" class="${atual && l.id === atual.id ? 'ativo' : ''}">
+        <span><span class="nome">${ui.esc(l.nome)}</span><br>
+          <span class="doc">${ui.esc(l.nome_fantasia || '—')}</span></span>
+        <span class="sub">${ui.num(contagens.get(l.id) ?? 0, 0)}</span>
+      </button>`).join('') : ui.vazio('Nenhum estabelecimento encontrado.');
+
+    for (const b of painelLojas.querySelectorAll('[data-loja]')) {
+      b.addEventListener('click', () => {
+        atual = lojas.find((x) => x.id === b.dataset.loja) || null;
+        titulo.textContent = atual ? atual.nome : 'Produtos';
+        desenharLojas();
+        carregar(true);
       });
-      for (const p of produtos) produtosPorId.set(p.id, p);
     }
   }
 
-  async function desenhar(loja) {
-    if (!loja) {
-      alvo.innerHTML = ui.vazio('Escolha um estabelecimento.');
-      return;
+  function consulta(offset) {
+    let q = sb.from('produto_por_estabelecimento')
+      .select('id, estoque, produtos!inner(id, sku, ean, descricao, unidade)',
+        { count: 'exact' })
+      .eq('loja_id', atual.id);
+
+    if (termo) {
+      if (campo === 'sku') q = q.eq('produtos.sku', termo);
+      else if (campo === 'ean') q = q.eq('produtos.ean', termo);
+      else if (campo === 'descricao') q = q.ilike('produtos.descricao', `%${termo}%`);
+      else {
+        q = q.or(`sku.ilike.%${termo}%,ean.ilike.%${termo}%,descricao.ilike.%${termo}%`,
+          { foreignTable: 'produtos' });
+      }
     }
 
-    const itens = porLoja[loja.id] || [];
-    if (!itens.length) {
-      alvo.innerHTML = ui.vazio('Nenhum produto ligado a este estabelecimento.');
-      return;
-    }
+    return q.order('sku', { foreignTable: 'produtos' }).range(offset, offset + TAMANHO - 1);
+  }
+
+  async function carregar(resetar) {
+    if (!atual) { alvo.innerHTML = ui.vazio('Escolha um estabelecimento.'); return; }
+    if (resetar) carregados = [];
 
     alvo.innerHTML = '<div class="carregando">Carregando…</div>';
-    await carregarProdutos(itens);
 
-    const totalEstoque = itens.reduce((s, v) => s + (Number(v.estoque) || 0), 0);
+    try {
+      const { data, count, error } = await consulta(carregados.length);
+      if (error) throw new Error(error.message);
+
+      carregados = carregados.concat(data || []);
+      total = count || 0;
+      desenharTabela();
+    } catch (erro) {
+      alvo.innerHTML = `<div class="erro">${ui.esc(erro.message)}</div>`;
+    }
+  }
+
+  function desenharTabela() {
+    if (!carregados.length) {
+      alvo.innerHTML = ui.vazio(termo
+        ? 'Nenhum produto encontrado com esse filtro.'
+        : 'Nenhum produto ligado a este estabelecimento.');
+      botaoMais.hidden = true;
+      return;
+    }
+
+    const totalEstoque = carregados.reduce((s, v) => s + (Number(v.estoque) || 0), 0);
 
     alvo.innerHTML = `
+      <p class="sub">${ui.num(carregados.length, 0)} de ${ui.num(total, 0)} produto(s)</p>
       <div class="tabela-rolagem"><table>
         <thead><tr><th>SKU</th><th>EAN</th><th>Descrição</th><th>Un.</th>
           <th class="num">Estoque</th><th></th></tr></thead>
         <tbody>
-          ${itens.map((v) => {
-            const p = produtosPorId.get(v.produto_id) || {};
+          ${carregados.map((v) => {
+            const p = v.produtos || {};
             return `<tr>
               <td class="mono">${ui.esc(p.sku || '—')}</td>
               <td class="mono">${ui.esc(p.ean || '—')}</td>
               <td>${ui.esc(p.descricao || '—')}</td>
               <td>${ui.esc(p.unidade || '—')}</td>
               <td class="num">${ui.num(v.estoque, 3)}</td>
-              <td class="acoes">${podeEditar
-                ? `<button type="button" class="botao-pequeno"
-                     data-estoque="${ui.esc(v.id)}">Estoque</button>
-                   <button type="button" class="botao-pequeno botao-perigo"
-                     data-remover="${ui.esc(v.id)}">Remover</button>`
+              <td class="acoes">${podeEditar ? `
+                <button type="button" class="botao-pequeno" data-estoque="${ui.esc(v.id)}">Estoque</button>
+                <button type="button" class="botao-pequeno botao-perigo" data-remover="${ui.esc(v.id)}">Remover</button>`
                 : ''}</td>
             </tr>`;
           }).join('')}
         </tbody>
-        <tfoot><tr><th colspan="4" class="num">Total</th>
+        <tfoot><tr><th colspan="4" class="num">Total desta página</th>
           <th class="num">${ui.num(totalEstoque, 3)}</th><th></th></tr></tfoot>
       </table></div>`;
 
-    ligarAcoes(itens);
+    botaoMais.hidden = carregados.length >= total;
+    botaoMais.textContent = `Carregar mais (${carregados.length} de ${total})`;
+    ligarAcoes();
   }
 
-  function ligarAcoes(itens) {
+  function ligarAcoes() {
     for (const b of alvo.querySelectorAll('[data-estoque]')) {
       b.addEventListener('click', () => {
-        const vinculo = itens.find((v) => v.id === b.dataset.estoque);
+        const vinculo = carregados.find((v) => v.id === b.dataset.estoque);
         if (!vinculo) return;
-        const p = produtosPorId.get(vinculo.produto_id) || {};
+        const p = vinculo.produtos || {};
 
         const { fechar, corpo } = ui.modal({
           titulo: `Estoque — ${p.sku || ''} ${p.descricao || ''}`.trim(),
@@ -147,23 +211,50 @@ export async function render(raiz, ctx) {
         try {
           await excluir('produto_por_estabelecimento', b.dataset.remover);
           ui.toast('Produto removido.');
-          ctx.recarregar();
+          await contarDaLoja(atual.id);
+          desenharLojas();
+          carregar(true);
         } catch (erro) { ui.toast(erro.message, 'erro'); }
       });
     }
   }
 
-  for (const b of raiz.querySelectorAll('[data-loja]')) {
-    b.addEventListener('click', async () => {
-      const loja = lojas.find((x) => x.id === b.dataset.loja);
-      raiz.querySelectorAll('[data-loja]').forEach((x) => x.classList.toggle('ativo', x === b));
-      titulo.textContent = loja ? loja.nome : 'Produtos';
-      await desenhar(loja);
-    });
-  }
+  botaoMais.addEventListener('click', () => {
+    botaoMais.disabled = true;
+    carregar(false).finally(() => { botaoMais.disabled = false; });
+  });
 
-  raiz.querySelector('#adicionar')?.addEventListener('click', () => {
-    const ligados = new Set((porLoja[atual.id] || []).map((v) => v.produto_id));
+  let temporizador = null;
+  filtro.addEventListener('input', () => {
+    clearTimeout(temporizador);
+    temporizador = setTimeout(() => {
+      termo = filtro.value.trim();
+      if (campo === 'estabelecimento') {
+        desenharLojas();
+      } else {
+        carregar(true);
+      }
+    }, 350);
+  });
+
+  campoSelect.addEventListener('change', () => {
+    campo = campoSelect.value;
+    filtro.placeholder = campo === 'estabelecimento'
+      ? 'nome do estabelecimento'
+      : 'SKU, EAN ou descrição';
+    if (termo) {
+      if (campo === 'estabelecimento') {
+        desenharLojas();
+      } else {
+        desenharLojas();
+        carregar(true);
+      }
+    }
+  });
+
+  raiz.querySelector('#adicionar')?.addEventListener('click', async () => {
+    const vinculados = new Set(
+      carregados.map((v) => v.produtos?.id).filter(Boolean));
     let escolhido = null;
 
     const { fechar, corpo } = ui.modal({
@@ -186,11 +277,11 @@ export async function render(raiz, ctx) {
     const resultados = corpo.querySelector('#resultados');
     const selecionado = corpo.querySelector('#selecionado');
     const botaoOk = corpo.querySelector('#ok');
-    let temporizador = null;
+    let temporizadorBusca = null;
 
-    async function procurar(termo) {
-      const t = termo.trim();
-      if (t.length < 2) {
+    async function procurar(t) {
+      const texto = t.trim();
+      if (texto.length < 2) {
         resultados.innerHTML = '<p class="sub">Digite ao menos 2 caracteres.</p>';
         return;
       }
@@ -199,12 +290,12 @@ export async function render(raiz, ctx) {
       try {
         const achados = await listar('produtos', {
           select: 'id, sku, ean, descricao, unidade',
-          busca: t, ordem: 'sku', limite: 25,
+          busca: texto, ordem: 'sku', limite: 25,
         });
 
-        const livres = achados.filter((p) => !ligados.has(p.id));
+        const livres = achados.filter((p) => !vinculados.has(p.id));
         if (!livres.length) {
-          resultados.innerHTML = '<p class="sub">Nenhum produto encontrado (ou já ligado a este estabelecimento).</p>';
+          resultados.innerHTML = '<p class="sub">Nenhum produto encontrado (ou já vinculado a esta loja).</p>';
           return;
         }
 
@@ -239,8 +330,8 @@ export async function render(raiz, ctx) {
       botaoOk.disabled = true;
       selecionado.innerHTML = '';
       escolhido = null;
-      clearTimeout(temporizador);
-      temporizador = setTimeout(() => procurar(busca.value), 350);
+      clearTimeout(temporizadorBusca);
+      temporizadorBusca = setTimeout(() => procurar(busca.value), 350);
     });
 
     corpo.querySelector('#cancelar').addEventListener('click', fechar);
@@ -255,7 +346,9 @@ export async function render(raiz, ctx) {
         });
         fechar();
         ui.toast('Produto adicionado ao estabelecimento.');
-        ctx.recarregar();
+        await contarDaLoja(atual.id);
+        desenharLojas();
+        carregar(true);
       } catch (erro) {
         ui.toast(erro.message, 'erro');
         botaoOk.disabled = false;
@@ -263,5 +356,7 @@ export async function render(raiz, ctx) {
     });
   });
 
-  await desenhar(atual);
+  await Promise.all(lojas.map((l) => contarDaLoja(l.id)));
+  desenharLojas();
+  await carregar(true);
 }
