@@ -1,6 +1,6 @@
 // Produtos por estabelecimento: lojas, produtos vinculados e estoque.
-import { sb, listar, criar, atualizar, excluir } from '../api.js?v=20261128b';
-import * as ui from '../ui.js?v=20261128b';
+import { sb, listar, criar, atualizar, excluir } from '../api.js?v=20261128c';
+import * as ui from '../ui.js?v=20261128c';
 
 const TAMANHO = 100;
 
@@ -108,7 +108,7 @@ export async function render(raiz, ctx) {
       }
     }
 
-    return q.order('sku', { foreignTable: 'produtos' }).range(offset, offset + TAMANHO - 1);
+    return q.order('produtos(sku)', { ascending: true }).range(offset, offset + TAMANHO - 1);
   }
 
   async function carregar(resetar) {
