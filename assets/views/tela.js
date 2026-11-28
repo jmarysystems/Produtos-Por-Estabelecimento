@@ -1,6 +1,6 @@
 // Produtos por estabelecimento: lojas, produtos vinculados e estoque.
-import { sb, listar, criar, atualizar, excluir } from '../api.js?v=20261128c';
-import * as ui from '../ui.js?v=20261128c';
+import { sb, listar, criar, atualizar, excluir } from '../api.js?v=20261128d';
+import * as ui from '../ui.js?v=20261128d';
 
 const TAMANHO = 100;
 
@@ -14,6 +14,7 @@ export async function render(raiz, ctx) {
 
   let termo = '';
   let campo = 'todos';       // todos | sku | ean | descricao | estabelecimento
+  let situacao = 'ativo';    // ativo | inativo | todos
   let carregados = [];
   let total = 0;
 
@@ -22,6 +23,12 @@ export async function render(raiz, ctx) {
       <div class="grade grade-3" style="max-width:980px">
         <label class="campo"><span>Filtrar</span>
           <input type="search" id="filtro" placeholder="SKU, EAN ou descrição"></label>
+        <label class="campo"><span>Situação</span>
+          <select id="situacao">
+            <option value="ativo" selected>Ativos</option>
+            <option value="inativo">Inativos</option>
+            <option value="todos">Todos</option>
+          </select></label>
         <label class="campo"><span>Consultar por</span>
           <select id="campo">
             <option value="todos" selected>Nenhum (todos os campos)</option>
@@ -56,6 +63,7 @@ export async function render(raiz, ctx) {
   const titulo = raiz.querySelector('#titulo-loja');
   const botaoMais = raiz.querySelector('#mais');
   const campoSelect = raiz.querySelector('#campo');
+  const situacaoSelect = raiz.querySelector('#situacao');
   const filtro = raiz.querySelector('#filtro');
 
   const contagens = new Map();
@@ -97,6 +105,10 @@ export async function render(raiz, ctx) {
       .select('id, estoque, produtos!inner(id, sku, ean, descricao, unidade)',
         { count: 'exact' })
       .eq('loja_id', atual.id);
+
+    if (situacao !== 'todos') {
+      q = q.eq('produtos.ativo', situacao === 'ativo');
+    }
 
     if (termo) {
       if (campo === 'sku') q = q.eq('produtos.sku', termo);
@@ -235,6 +247,11 @@ export async function render(raiz, ctx) {
         carregar(true);
       }
     }, 350);
+  });
+
+  situacaoSelect.addEventListener('change', () => {
+    situacao = situacaoSelect.value;
+    carregar(true);
   });
 
   campoSelect.addEventListener('change', () => {
