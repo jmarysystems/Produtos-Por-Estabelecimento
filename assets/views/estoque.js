@@ -1,6 +1,6 @@
 // Estoque por estabelecimento: colunas de estoque por loja, ordenação e Excel.
-import { sb, listar, atualizar } from '../api.js?v=20261128f';
-import * as ui from '../ui.js?v=20261128f';
+import { sb, listar, atualizar } from '../api.js?v=20261128g';
+import * as ui from '../ui.js?v=20261128g';
 
 const TAMANHO = 100;
 const MAX_EXPORT = 30000;
@@ -65,6 +65,7 @@ export async function render(raiz, ctx) {
         <h2>Estoque por estabelecimento</h2>
         <div class="linha-acoes">
           <span class="sub" id="resumo"></span>
+          <button type="button" class="botao-pequeno" id="imprimir">Imprimir relatório</button>
           <button type="button" class="botao-pequeno" id="exportar">Exportar Excel</button>
         </div>
       </div>
@@ -78,6 +79,7 @@ export async function render(raiz, ctx) {
   const resumo = raiz.querySelector('#resumo');
   const botaoMais = raiz.querySelector('#mais');
   const botaoExportar = raiz.querySelector('#exportar');
+  const botaoImprimir = raiz.querySelector('#imprimir');
   const filtro = raiz.querySelector('#filtro');
   const situacaoSelect = raiz.querySelector('#situacao');
   const campoSelect = raiz.querySelector('#campo');
@@ -276,6 +278,51 @@ export async function render(raiz, ctx) {
     }
   }
 
+  // ---------------------------------------------------------------- coleta
+  async function coletar() {
+    const linhas = [];
+    const mapa = new Map();
+    let offset = 0;
+    let totalLido = 0;
+
+    while (offset < Math.min(total || MAX_EXPORT, MAX_EXPORT)) {
+      botaoExportar.textContent = `Lendo… ${totalLido}`;
+      const resp = await pagina(offset);
+      if (!resp.itens.length) break;
+
+      for (const v of resp.base || []) mapa.set(`${v.produto_id}:${ordenar}`, v);
+
+      const ids = resp.itens.map((p) => p.id);
+      const faltam = ids.filter((id) => colunas.some((c) => !mapa.has(`${id}:${c.id}`)));
+
+      if (faltam.length) {
+        const { data } = await sb.from('produto_por_estabelecimento')
+          .select('id, produto_id, loja_id, estoque')
+          .in('produto_id', faltam);
+        for (const v of data || []) mapa.set(`${v.produto_id}:${v.loja_id}`, v);
+      }
+
+      for (const p of resp.itens) {
+        linhas.push({
+          sku: p.sku || '',
+          ean: p.ean || '',
+          descricao: p.descricao || '',
+          unidade: p.unidade || '',
+          estoques: colunas.map((c) => {
+            const v = mapa.get(`${p.id}:${c.id}`);
+            return v ? Number(v.estoque) || 0 : 0;
+          }),
+        });
+      }
+
+      totalLido += resp.itens.length;
+      offset += resp.itens.length;
+      if (resp.itens.length < TAMANHO) break;
+    }
+
+    return linhas;
+  }
+
   // ---------------------------------------------------------------- excel
   async function exportar() {
     if (exportando) return;
@@ -283,51 +330,15 @@ export async function render(raiz, ctx) {
     botaoExportar.disabled = true;
 
     try {
-      const linhas = [['SKU', 'EAN', 'Descrição', 'Un.',
-        ...colunas.map((c) => `${c.codigo} - ${c.cidade}`)]];
-
-      let offset = 0;
-      let baixados = 0;
-      const mapa = new Map();
-
-      while (offset < Math.min(total || MAX_EXPORT, MAX_EXPORT)) {
-        botaoExportar.textContent = `Exportando… ${baixados}`;
-        const resp = await pagina(offset);
-        if (!resp.itens.length) break;
-
-        const base = resp.base || [];
-        for (const v of base) mapa.set(`${v.produto_id}:${ordenar}`, v);
-
-        const ids = resp.itens.map((p) => p.id);
-        const faltam = ids.filter((id) => colunas.some(
-          (c) => !mapa.has(`${id}:${c.id}`)));
-
-        if (faltam.length) {
-          const { data } = await sb.from('produto_por_estabelecimento')
-            .select('id, produto_id, loja_id, estoque')
-            .in('produto_id', faltam);
-          for (const v of data || []) mapa.set(`${v.produto_id}:${v.loja_id}`, v);
-        }
-
-        for (const p of resp.itens) {
-          linhas.push([
-            p.sku || '', p.ean || '', p.descricao || '', p.unidade || '',
-            ...colunas.map((c) => {
-              const v = mapa.get(`${p.id}:${c.id}`);
-              return v ? Number(v.estoque) || 0 : '';
-            }),
-          ]);
-        }
-
-        baixados += resp.itens.length;
-        offset += resp.itens.length;
-        if (resp.itens.length < TAMANHO) break;
-      }
-
+      const linhas = await coletar();
       botaoExportar.textContent = 'Gerando arquivo…';
 
+      const dados = [['SKU', 'EAN', 'Descrição', 'Un.',
+        ...colunas.map((c) => `${c.codigo} - ${c.cidade}`)]];
+      for (const l of linhas) dados.push([l.sku, l.ean, l.descricao, l.unidade, ...l.estoques]);
+
       const XLSX = await import('https://cdn.sheetjs.com/xlsx-0.20.3/package/xlsx.mjs');
-      const planilha = XLSX.utils.aoa_to_sheet(linhas);
+      const planilha = XLSX.utils.aoa_to_sheet(dados);
       planilha['!cols'] = [
         { wch: 12 }, { wch: 16 }, { wch: 48 }, { wch: 6 },
         ...colunas.map(() => ({ wch: 18 })),
@@ -336,8 +347,8 @@ export async function render(raiz, ctx) {
       const livro = XLSX.utils.book_new();
       XLSX.utils.book_append_sheet(livro, planilha, 'Estoque');
 
-      const dados = XLSX.write(livro, { bookType: 'xlsx', type: 'array' });
-      const blob = new Blob([dados], {
+      const bytes = XLSX.write(livro, { bookType: 'xlsx', type: 'array' });
+      const blob = new Blob([bytes], {
         type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
       });
       const url = URL.createObjectURL(blob);
@@ -347,13 +358,229 @@ export async function render(raiz, ctx) {
       a.click();
       URL.revokeObjectURL(url);
 
-      ui.toast(`${baixados} produto(s) exportado(s).`);
+      ui.toast(`${linhas.length} produto(s) exportado(s).`);
     } catch (erro) {
       ui.toast(erro.message, 'erro');
     } finally {
       exportando = false;
       botaoExportar.disabled = false;
       botaoExportar.textContent = 'Exportar Excel';
+    }
+  }
+
+  // ---------------------------------------------------------------- relatório
+  function statusDe(estoques) {
+    const zeros = [];
+    const baixos = [];
+    let totalSku = 0;
+    let maior = 0;
+    let indiceMaior = 0;
+
+    estoques.forEach((v, i) => {
+      totalSku += v;
+      if (v === 0) zeros.push(i);
+      else if (v <= 15) baixos.push(i);
+      if (v > maior) { maior = v; indiceMaior = i; }
+    });
+
+    const rotulo = (i) => `L${String(i + 1).padStart(2, '0')}`;
+
+    if (zeros.length) {
+      return {
+        texto: `Ruptura ${zeros.map(rotulo).join(' / ')}`
+          + (baixos.length ? ` / Baixo ${baixos.map(rotulo).join('-')}` : ''),
+        cor: 'vermelho',
+      };
+    }
+    if (baixos.length) {
+      return { texto: `Repor ${baixos.map(rotulo).join(' / ')}`, cor: 'laranja' };
+    }
+    if (totalSku > 0 && maior / totalSku >= 0.6) {
+      return { texto: `Concentrado na ${rotulo(indiceMaior)}`, cor: 'amarelo' };
+    }
+    if (maior >= 8000) {
+      return { texto: 'Maior Volume da Rede', cor: 'verde' };
+    }
+    return { texto: 'Abastecimento Normal', cor: 'verde' };
+  }
+
+  function moedaNumero(v) {
+    return (Number(v) || 0).toLocaleString('pt-BR', {
+      minimumFractionDigits: 3, maximumFractionDigits: 3,
+    });
+  }
+
+  async function imprimir() {
+    if (exportando) return;
+    exportando = true;
+    botaoImprimir.disabled = true;
+    botaoImprimir.textContent = 'Preparando…';
+
+    try {
+      const linhas = await coletar();
+      if (!linhas.length) { ui.toast('Nada para imprimir.', 'erro'); return; }
+
+      const totaisLoja = colunas.map(
+        (_, i) => linhas.reduce((s, l) => s + l.estoques[i], 0));
+      const volume = totaisLoja.reduce((s, v) => s + v, 0);
+      const indiceMaior = totaisLoja.indexOf(Math.max(...totaisLoja));
+      const participacao = volume ? (totaisLoja[indiceMaior] / volume) * 100 : 0;
+
+      const rupturas = [];
+      const baixos = [];
+      for (const l of linhas) {
+        l.estoques.forEach((v, i) => {
+          if (v === 0) rupturas.push(`${l.sku} (${colunas[i].codigo})`);
+          else if (v <= 15) baixos.push(l.sku);
+        });
+      }
+
+      const lojaOrdenada = ordenar === 'sku'
+        ? null : colunas.find((c) => c.id === ordenar);
+
+      const cabecalho = `
+        <tr>
+          <th>SKU</th><th>EAN</th><th>Descrição do Produto</th><th>Un.</th>
+          ${colunas.map((c) => `<th class="num">${c.codigo}<br><span class="sub">${
+            c.cidade}</span></th>`).join('')}
+          <th class="num">Total SKU</th>
+          <th>Status / Ação Recomendada</th>
+        </tr>`;
+
+      const corpo = linhas.map((l, indice) => {
+        const totalSku = l.estoques.reduce((s, v) => s + v, 0);
+        const st = statusDe(l.estoques);
+        const celulas = l.estoques.map((v) => {
+          const classe = v === 0 ? 'zero' : v <= 15 ? 'baixo' : '';
+          return `<td class="num ${classe}">${moedaNumero(v)}</td>`;
+        }).join('');
+
+        return `<tr>
+          <td class="mono">${l.sku}</td>
+          <td class="mono">${l.ean}</td>
+          <td>${l.descricao}</td>
+          <td>${l.unidade}</td>
+          ${celulas}
+          <td class="num forte">${moedaNumero(totalSku)}</td>
+          <td><span class="tag ${st.cor}">${st.texto}</span></td>
+        </tr>`;
+      }).join('');
+
+      const rodape = `<tr class="subtotal">
+        <td colspan="4">SUBTOTAL POR ESTABELECIMENTO (${linhas.length} SKUs)</td>
+        ${totaisLoja.map((v) => `<td class="num">${moedaNumero(v)}</td>`).join('')}
+        <td class="num">${moedaNumero(volume)}</td>
+        <td>Participação da ${colunas[indiceMaior]?.codigo || ''}: ${
+          participacao.toFixed(1).replace('.', ',')}%</td>
+      </tr>`;
+
+      const html = `<!doctype html>
+<html lang="pt-BR"><head><meta charset="utf-8">
+<title>Relatório Executivo de Posição de Estoque</title>
+<style>
+  *{box-sizing:border-box}
+  body{margin:0;padding:24px 26px;font-family:"Segoe UI",Arial,sans-serif;color:#111827;
+       background:#fff;font-size:11px}
+  h1{font-size:20px;margin:0 0 4px;color:#0f2744}
+  .sub{color:#6b7280;font-size:10px;font-weight:400}
+  .topo{display:flex;justify-content:space-between;align-items:flex-start;
+        border-bottom:2px solid #0f2744;padding-bottom:10px;margin-bottom:14px}
+  .topo .direita{text-align:right;font-size:10px;color:#374151;line-height:1.5}
+  .cards{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-bottom:16px}
+  .card{border:1px solid #e5e7eb;border-top:3px solid #9ca3af;border-radius:6px;
+        padding:8px 10px}
+  .card.azul{border-top-color:#1d4ed8}
+  .card.verde{border-top-color:#15803d}
+  .card.vermelho{border-top-color:#b3261e}
+  .card.laranja{border-top-color:#c2410c}
+  .card .rot{font-size:8.5px;letter-spacing:.6px;color:#6b7280;text-transform:uppercase}
+  .card .val{font-size:17px;font-weight:700;margin:3px 0 2px;color:#0f2744}
+  .card .obs{font-size:8.5px;color:#6b7280;line-height:1.35}
+  h2{font-size:11px;margin:0 0 8px;color:#0f2744;text-transform:uppercase;
+     letter-spacing:.5px}
+  table{width:100%;border-collapse:collapse}
+  th,td{border:1px solid #d1d5db;padding:4px 6px;text-align:left}
+  th{background:#0f2744;color:#fff;font-size:8.5px;text-transform:uppercase;
+     letter-spacing:.4px}
+  th .sub{color:#c7d2fe;font-size:7.5px}
+  td.num,th.num{text-align:right;font-variant-numeric:tabular-nums}
+  td.mono{font-family:ui-monospace,Consolas,monospace}
+  td.zero{color:#b3261e;font-weight:700;background:#fdecea}
+  td.baixo{color:#b45309;font-weight:700;background:#fef3c7}
+  td.forte{font-weight:700;background:#f3f4f6}
+  .tag{display:inline-block;padding:2px 6px;border-radius:4px;font-size:8px;
+       font-weight:600}
+  .tag.vermelho{background:#fdecea;color:#b3261e}
+  .tag.laranja{background:#ffedd5;color:#b45309}
+  .tag.amarelo{background:#fef9c3;color:#854d0e}
+  .tag.verde{background:#dcfce7;color:#15803d}
+  tr.subtotal td{background:#e5e7eb;font-weight:700;text-transform:uppercase;
+                 font-size:8.5px}
+  .rodape{margin-top:10px;font-size:8.5px;color:#6b7280}
+  @page{size:A4 landscape;margin:10mm}
+</style></head>
+<body>
+  <div class="topo">
+    <div>
+      <h1>Relatório Executivo de Posição de Estoque</h1>
+      <div class="sub">Análise Comparativa por Estabelecimento${
+        termo ? ` • Filtro: “${termo}”` : ''} (${linhas.length} SKUs)</div>
+    </div>
+    <div class="direita">
+      Emissão: <strong>${new Date().toLocaleDateString('pt-BR')}</strong><br>
+      Base: ${linhas.length} produtos${lojaOrdenada
+        ? ` • Ordenado por ${lojaOrdenada.codigo}` : ''}
+    </div>
+  </div>
+
+  <div class="cards">
+    <div class="card azul">
+      <div class="rot">Volume total analisado</div>
+      <div class="val">${moedaNumero(volume)} un.</div>
+      <div class="obs">Distribuídas entre ${colunas.length} estabelecimentos</div>
+    </div>
+    <div class="card verde">
+      <div class="rot">Maior concentração</div>
+      <div class="val">${colunas[indiceMaior]?.codigo || '—'} (${
+        participacao.toFixed(1).replace('.', ',')}%)</div>
+      <div class="obs">${moedaNumero(totaisLoja[indiceMaior])} un. em ${
+        colunas[indiceMaior]?.cidade || ''}</div>
+    </div>
+    <div class="card vermelho">
+      <div class="rot">Ruptura crítica (zero)</div>
+      <div class="val">${rupturas.length} ocorrência(s)</div>
+      <div class="obs">${rupturas.slice(0, 4).join(' • ') || 'Nenhuma ruptura'}</div>
+    </div>
+    <div class="card laranja">
+      <div class="rot">Estoque baixo (≤ 15 un.)</div>
+      <div class="val">${baixos.length} ocorrência(s)</div>
+      <div class="obs">Risco imediato de falta de produto</div>
+    </div>
+  </div>
+
+  <h2>1. Matriz detalhada de estoque por unidade</h2>
+  <table>
+    <thead>${cabecalho}</thead>
+    <tbody>${corpo}</tbody>
+    <tfoot>${rodape}</tfoot>
+  </table>
+
+  <div class="rodape">Documento gerado pelo sistema Produtos por Estabelecimento em ${
+    new Date().toLocaleString('pt-BR')}.</div>
+
+  <script>window.onload = function () { window.print(); };<\/script>
+</body></html>`;
+
+      const janela = window.open('', '_blank');
+      if (!janela) { ui.toast('Libere pop-ups para imprimir.', 'erro'); return; }
+      janela.document.write(html);
+      janela.document.close();
+    } catch (erro) {
+      ui.toast(erro.message, 'erro');
+    } finally {
+      exportando = false;
+      botaoImprimir.disabled = false;
+      botaoImprimir.textContent = 'Imprimir relatório';
     }
   }
 
@@ -364,6 +591,7 @@ export async function render(raiz, ctx) {
   });
 
   botaoExportar.addEventListener('click', exportar);
+  botaoImprimir.addEventListener('click', imprimir);
 
   let temporizador = null;
   filtro.addEventListener('input', () => {
