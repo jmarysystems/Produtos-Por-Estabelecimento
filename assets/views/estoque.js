@@ -1,6 +1,6 @@
 // Estoque por estabelecimento: colunas de estoque por loja, ordenação e Excel.
-import { sb, listar, atualizar } from '../api.js?v=20261129b';
-import * as ui from '../ui.js?v=20261129b';
+import { sb, listar, atualizar } from '../api.js?v=20261129c';
+import * as ui from '../ui.js?v=20261129c';
 
 const TAMANHO = 100;
 const MAX_EXPORT = 30000;
@@ -57,6 +57,9 @@ export async function render(raiz, ctx) {
             <option value="sku" selected>SKU</option>
             ${colunas.map((c) => `<option value="${ui.esc(c.id)}">${
               ui.esc(c.codigo)} — maior estoque primeiro</option>`).join('')}
+            <option value="ruptura">RUPTURA (estoque zero)</option>
+            <option value="baixo">ESTOQUE BAIXO (até 15 un.)</option>
+            <option value="ambos">RUPTURA E ESTOQUE BAIXO</option>
           </select></label>
       </div>
     </div>
@@ -110,6 +113,29 @@ export async function render(raiz, ctx) {
   }
 
   async function pagina(offset) {
+    if (ordenar === 'ruptura' || ordenar === 'baixo' || ordenar === 'ambos') {
+      let q = sb.from('produtos')
+        .select('id, sku, ean, descricao, unidade, produto_por_estabelecimento!inner(estoque)',
+          { count: 'exact' });
+
+      q = aplicarProdutoFiltros(q);
+
+      if (ordenar === 'ruptura') {
+        q = q.eq('produto_por_estabelecimento.estoque', 0);
+      } else if (ordenar === 'baixo') {
+        q = q.gt('produto_por_estabelecimento.estoque', 0)
+          .lte('produto_por_estabelecimento.estoque', 15);
+      } else {
+        q = q.lte('produto_por_estabelecimento.estoque', 15);
+      }
+
+      const { data, count, error } = await q
+        .order('sku').range(offset, offset + TAMANHO - 1);
+
+      if (error) throw new Error(error.message);
+      return { itens: data || [], total: count || 0, base: null };
+    }
+
     if (ordenar === 'sku') {
       let q = sb.from('produtos')
         .select('id, sku, ean, descricao, unidade', { count: 'exact' });
@@ -179,9 +205,15 @@ export async function render(raiz, ctx) {
 
   // ---------------------------------------------------------------- tabela
   function desenhar() {
-    const base = ordenar === 'sku' ? null : colunas.find((c) => c.id === ordenar);
+    const base = colunas.find((c) => c.id === ordenar);
+    const rotulos = {
+      ruptura: 'RUPTURA (estoque zero)',
+      baixo: 'ESTOQUE BAIXO (até 15 un.)',
+      ambos: 'RUPTURA E ESTOQUE BAIXO',
+    };
     resumo.textContent = `${ui.num(carregados.length, 0)} de ${ui.num(total, 0)} produto(s)`
-      + (base ? ` · ordenado por ${base.codigo}` : '');
+      + (base ? ` · ordenado por ${base.codigo}` : '')
+      + (rotulos[ordenar] ? ` · ${rotulos[ordenar]}` : '');
 
     if (!carregados.length) {
       alvo.innerHTML = ui.vazio('Nenhum produto encontrado com esse filtro.');
