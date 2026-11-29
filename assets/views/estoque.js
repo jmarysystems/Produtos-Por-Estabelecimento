@@ -1,6 +1,6 @@
 // Estoque por estabelecimento: colunas de estoque por loja, ordenação e Excel.
-import { sb, listar, atualizar } from '../api.js?v=20261128g';
-import * as ui from '../ui.js?v=20261128g';
+import { sb, listar, atualizar } from '../api.js?v=20261129a';
+import * as ui from '../ui.js?v=20261129a';
 
 const TAMANHO = 100;
 const MAX_EXPORT = 30000;
@@ -32,6 +32,7 @@ export async function render(raiz, ctx) {
   let vinculos = new Map();
   let total = 0;
   let exportando = false;
+  let pedido = 0;   // ignora respostas fora de ordem
 
   raiz.innerHTML = `
     <div class="cartao" style="margin-bottom:16px">
@@ -152,17 +153,21 @@ export async function render(raiz, ctx) {
   }
 
   async function carregar(resetar) {
+    const meuPedido = ++pedido;
     if (resetar) { carregados = []; vinculos = new Map(); }
 
     alvo.innerHTML = '<div class="carregando">Carregando…</div>';
 
     try {
-      const resp = await pagina(carregados.length);
+      const resp = await pagina(resetar ? 0 : carregados.length);
+      if (meuPedido !== pedido) return;      // resposta antiga: descarta
+
       carregados = carregados.concat(resp.itens);
       total = resp.total;
       await carregarVinculos(resp.itens, resp.base);
       desenhar();
     } catch (erro) {
+      if (meuPedido !== pedido) return;
       alvo.innerHTML = `<div class="erro">${ui.esc(erro.message)}</div>`;
     }
   }
