@@ -1,6 +1,6 @@
 // Estoque por estabelecimento: colunas de estoque por loja, ordenação e Excel.
-import { sb, listar, atualizar } from '../api.js?v=20261129d';
-import * as ui from '../ui.js?v=20261129d';
+import { sb, listar, atualizar } from '../api.js?v=20261129e';
+import * as ui from '../ui.js?v=20261129e';
 
 const TAMANHO = 100;
 const MAX_EXPORT = 30000;
@@ -60,19 +60,16 @@ export async function render(raiz, ctx) {
             <option value="ruptura">RUPTURA (estoque zero)</option>
             <option value="baixo">ESTOQUE BAIXO (até 15 un.)</option>
             <option value="ambos">RUPTURA E ESTOQUE BAIXO</option>
-            <option value="fornecedor">PRODUTOS POR FORNECEDOR</option>
           </select></label>
+
+        <label class="campo"><span>Fornecedor</span>
+          <input type="search" id="busca-fornecedor"
+                 placeholder="CNPJ, nome fantasia ou razão social"></label>
       </div>
     </div>
 
-    <div class="cartao" id="bloco-fornecedor" hidden style="margin-bottom:16px">
-      <div class="grade grade-2" style="max-width:820px">
-        <label class="campo"><span>Fornecedor (CNPJ, nome fantasia ou razão social)</span>
-          <input type="search" id="busca-fornecedor"
-                 placeholder="digite para procurar o fornecedor"></label>
-        <div class="campo"><span>&nbsp;</span>
-          <div class="sub" id="fornecedor-escolhido">Nenhum fornecedor selecionado.</div></div>
-      </div>
+    <div class="cartao" id="painel-fornecedor" hidden style="margin-bottom:16px">
+      <div class="sub" id="fornecedor-escolhido">Nenhum fornecedor selecionado.</div>
       <div id="resultado-fornecedor" style="margin-top:10px;max-height:260px;overflow:auto"></div>
     </div>
 
@@ -106,7 +103,7 @@ export async function render(raiz, ctx) {
   const situacaoSelect = raiz.querySelector('#situacao');
   const campoSelect = raiz.querySelector('#campo');
   const ordenarSelect = raiz.querySelector('#ordenar');
-  const blocoFornecedor = raiz.querySelector('#bloco-fornecedor');
+  const blocoFornecedor = raiz.querySelector('#painel-fornecedor');
   const buscaFornecedor = raiz.querySelector('#busca-fornecedor');
   const resultadoFornecedor = raiz.querySelector('#resultado-fornecedor');
   const fornecedorEscolhido = raiz.querySelector('#fornecedor-escolhido');
@@ -130,29 +127,17 @@ export async function render(raiz, ctx) {
   }
 
   async function pagina(offset) {
-    if (ordenar === 'fornecedor') {
-      if (!fornecedor) return { itens: [], total: 0, base: null };
-
-      let q = sb.from('produtos')
-        .select('id, sku, ean, descricao, unidade, '
-          + 'produto_por_fornecedor!inner(fornecedor_id)', { count: 'exact' })
-        .eq('produto_por_fornecedor.fornecedor_id', fornecedor.id);
-
-      q = aplicarProdutoFiltros(q);
-
-      const { data, count, error } = await q
-        .order('sku').range(offset, offset + TAMANHO - 1);
-
-      if (error) throw new Error(error.message);
-      return { itens: data || [], total: count || 0, base: null };
-    }
-
     if (ordenar === 'ruptura' || ordenar === 'baixo' || ordenar === 'ambos') {
-      let q = sb.from('produtos')
-        .select('id, sku, ean, descricao, unidade, produto_por_estabelecimento!inner(estoque)',
-          { count: 'exact' });
+      const colunasSelect = 'id, sku, ean, descricao, unidade, '
+        + 'produto_por_estabelecimento!inner(estoque)'
+        + (fornecedor ? ', produto_por_fornecedor!inner(fornecedor_id)' : '');
+
+      let q = sb.from('produtos').select(colunasSelect, { count: 'exact' });
 
       q = aplicarProdutoFiltros(q);
+      if (fornecedor) {
+        q = q.eq('produto_por_fornecedor.fornecedor_id', fornecedor.id);
+      }
 
       if (ordenar === 'ruptura') {
         q = q.eq('produto_por_estabelecimento.estoque', 0);
@@ -171,21 +156,32 @@ export async function render(raiz, ctx) {
     }
 
     if (ordenar === 'sku') {
-      let q = sb.from('produtos')
-        .select('id, sku, ean, descricao, unidade', { count: 'exact' });
+      const colunasSelect = 'id, sku, ean, descricao, unidade'
+        + (fornecedor ? ', produto_por_fornecedor!inner(fornecedor_id)' : '');
+
+      let q = sb.from('produtos').select(colunasSelect, { count: 'exact' });
       q = aplicarProdutoFiltros(q);
+      if (fornecedor) {
+        q = q.eq('produto_por_fornecedor.fornecedor_id', fornecedor.id);
+      }
       const { data, count, error } = await q.order('sku').range(offset, offset + TAMANHO - 1);
       if (error) throw new Error(error.message);
       return { itens: data || [], total: count || 0, base: null };
     }
 
     // ordenado pelo estoque de uma loja
+    const camposProduto = 'id, sku, ean, descricao, unidade'
+      + (fornecedor ? ', produto_por_fornecedor!inner(fornecedor_id)' : '');
+
     let q = sb.from('produto_por_estabelecimento')
-      .select('id, estoque, produto_id, produtos!inner(id, sku, ean, descricao, unidade)',
+      .select(`id, estoque, produto_id, produtos!inner(${camposProduto})`,
         { count: 'exact' })
       .eq('loja_id', ordenar);
 
     q = aplicarProdutoFiltros(q, 'produtos');
+    if (fornecedor) {
+      q = q.eq('produtos.produto_por_fornecedor.fornecedor_id', fornecedor.id);
+    }
     const { data, count, error } = await q
       .order('estoque', { ascending: false })
       .range(offset, offset + TAMANHO - 1);
@@ -244,11 +240,11 @@ export async function render(raiz, ctx) {
       ruptura: 'RUPTURA (estoque zero)',
       baixo: 'ESTOQUE BAIXO (até 15 un.)',
       ambos: 'RUPTURA E ESTOQUE BAIXO',
-      fornecedor: fornecedor ? `FORNECEDOR: ${fornecedor.nome}` : 'PRODUTOS POR FORNECEDOR',
     };
     resumo.textContent = `${ui.num(carregados.length, 0)} de ${ui.num(total, 0)} produto(s)`
       + (base ? ` · ordenado por ${base.codigo}` : '')
-      + (rotulos[ordenar] ? ` · ${rotulos[ordenar]}` : '');
+      + (rotulos[ordenar] ? ` · ${rotulos[ordenar]}` : '')
+      + (fornecedor ? ` · ${fornecedor.nome}` : '');
 
     if (!carregados.length) {
       alvo.innerHTML = ui.vazio('Nenhum produto encontrado com esse filtro.');
@@ -972,19 +968,6 @@ export async function render(raiz, ctx) {
 
   ordenarSelect.addEventListener('change', () => {
     ordenar = ordenarSelect.value;
-    blocoFornecedor.hidden = ordenar !== 'fornecedor';
-
-    if (ordenar === 'fornecedor') {
-      if (fornecedor) {
-        carregar(true);
-      } else {
-        alvo.innerHTML = ui.vazio('Escolha um fornecedor para ver os produtos.');
-        resumo.textContent = '';
-        buscaFornecedor.focus();
-      }
-      return;
-    }
-
     carregar(true);
   });
 
@@ -993,7 +976,8 @@ export async function render(raiz, ctx) {
 
   function escolherFornecedor(f) {
     fornecedor = f;
-    fornecedorEscolhido.innerHTML = `<strong>${ui.esc(f.nome)}</strong>`
+    blocoFornecedor.hidden = false;
+    fornecedorEscolhido.innerHTML = `<strong>Fornecedor:</strong> ${ui.esc(f.nome)}`
       + (f.documento ? ` <span class="sub">(${ui.esc(f.documento)})</span>` : '')
       + ' · <a href="#" id="limpar-fornecedor">limpar</a>';
 
@@ -1009,7 +993,9 @@ export async function render(raiz, ctx) {
       fornecedor = null;
       fornecedorEscolhido.textContent = 'Nenhum fornecedor selecionado.';
       resultadoFornecedor.innerHTML = '';
-      alvo.innerHTML = ui.vazio('Escolha um fornecedor para ver os produtos.');
+      blocoFornecedor.hidden = true;
+      buscaFornecedor.value = '';
+      carregar(true);
     });
   }
 
@@ -1065,6 +1051,7 @@ export async function render(raiz, ctx) {
   }
 
   buscaFornecedor.addEventListener('input', () => {
+    blocoFornecedor.hidden = false;
     clearTimeout(temporizadorFornecedor);
     temporizadorFornecedor = setTimeout(() => procurarFornecedor(buscaFornecedor.value), 350);
   });
