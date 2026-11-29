@@ -1,6 +1,6 @@
 // Estoque por estabelecimento: colunas de estoque por loja, ordenação e Excel.
-import { sb, listar, atualizar } from '../api.js?v=20261129c';
-import * as ui from '../ui.js?v=20261129c';
+import { sb, listar, atualizar } from '../api.js?v=20261129d';
+import * as ui from '../ui.js?v=20261129d';
 
 const TAMANHO = 100;
 const MAX_EXPORT = 30000;
@@ -60,8 +60,20 @@ export async function render(raiz, ctx) {
             <option value="ruptura">RUPTURA (estoque zero)</option>
             <option value="baixo">ESTOQUE BAIXO (até 15 un.)</option>
             <option value="ambos">RUPTURA E ESTOQUE BAIXO</option>
+            <option value="fornecedor">PRODUTOS POR FORNECEDOR</option>
           </select></label>
       </div>
+    </div>
+
+    <div class="cartao" id="bloco-fornecedor" hidden style="margin-bottom:16px">
+      <div class="grade grade-2" style="max-width:820px">
+        <label class="campo"><span>Fornecedor (CNPJ, nome fantasia ou razão social)</span>
+          <input type="search" id="busca-fornecedor"
+                 placeholder="digite para procurar o fornecedor"></label>
+        <div class="campo"><span>&nbsp;</span>
+          <div class="sub" id="fornecedor-escolhido">Nenhum fornecedor selecionado.</div></div>
+      </div>
+      <div id="resultado-fornecedor" style="margin-top:10px;max-height:260px;overflow:auto"></div>
     </div>
 
     <div class="cartao">
@@ -89,10 +101,15 @@ export async function render(raiz, ctx) {
   const botaoImportar = raiz.querySelector('#importar');
   const campoArquivo = raiz.querySelector('#arquivo');
   let modoImportacao = 'padrao';
+  let fornecedor = null;   // { id, nome }
   const filtro = raiz.querySelector('#filtro');
   const situacaoSelect = raiz.querySelector('#situacao');
   const campoSelect = raiz.querySelector('#campo');
   const ordenarSelect = raiz.querySelector('#ordenar');
+  const blocoFornecedor = raiz.querySelector('#bloco-fornecedor');
+  const buscaFornecedor = raiz.querySelector('#busca-fornecedor');
+  const resultadoFornecedor = raiz.querySelector('#resultado-fornecedor');
+  const fornecedorEscolhido = raiz.querySelector('#fornecedor-escolhido');
 
   // ---------------------------------------------------------------- consulta
   function aplicarProdutoFiltros(q, prefixo = '') {
@@ -113,6 +130,23 @@ export async function render(raiz, ctx) {
   }
 
   async function pagina(offset) {
+    if (ordenar === 'fornecedor') {
+      if (!fornecedor) return { itens: [], total: 0, base: null };
+
+      let q = sb.from('produtos')
+        .select('id, sku, ean, descricao, unidade, '
+          + 'produto_por_fornecedor!inner(fornecedor_id)', { count: 'exact' })
+        .eq('produto_por_fornecedor.fornecedor_id', fornecedor.id);
+
+      q = aplicarProdutoFiltros(q);
+
+      const { data, count, error } = await q
+        .order('sku').range(offset, offset + TAMANHO - 1);
+
+      if (error) throw new Error(error.message);
+      return { itens: data || [], total: count || 0, base: null };
+    }
+
     if (ordenar === 'ruptura' || ordenar === 'baixo' || ordenar === 'ambos') {
       let q = sb.from('produtos')
         .select('id, sku, ean, descricao, unidade, produto_por_estabelecimento!inner(estoque)',
@@ -210,6 +244,7 @@ export async function render(raiz, ctx) {
       ruptura: 'RUPTURA (estoque zero)',
       baixo: 'ESTOQUE BAIXO (até 15 un.)',
       ambos: 'RUPTURA E ESTOQUE BAIXO',
+      fornecedor: fornecedor ? `FORNECEDOR: ${fornecedor.nome}` : 'PRODUTOS POR FORNECEDOR',
     };
     resumo.textContent = `${ui.num(carregados.length, 0)} de ${ui.num(total, 0)} produto(s)`
       + (base ? ` · ordenado por ${base.codigo}` : '')
@@ -937,7 +972,101 @@ export async function render(raiz, ctx) {
 
   ordenarSelect.addEventListener('change', () => {
     ordenar = ordenarSelect.value;
+    blocoFornecedor.hidden = ordenar !== 'fornecedor';
+
+    if (ordenar === 'fornecedor') {
+      if (fornecedor) {
+        carregar(true);
+      } else {
+        alvo.innerHTML = ui.vazio('Escolha um fornecedor para ver os produtos.');
+        resumo.textContent = '';
+        buscaFornecedor.focus();
+      }
+      return;
+    }
+
     carregar(true);
+  });
+
+  // ---------------------------------------------------------- fornecedor
+  let temporizadorFornecedor = null;
+
+  function escolherFornecedor(f) {
+    fornecedor = f;
+    fornecedorEscolhido.innerHTML = `<strong>${ui.esc(f.nome)}</strong>`
+      + (f.documento ? ` <span class="sub">(${ui.esc(f.documento)})</span>` : '')
+      + ' · <a href="#" id="limpar-fornecedor">limpar</a>';
+
+    corpoLimpar();
+    carregar(true);
+  }
+
+  function corpoLimpar() {
+    const link = fornecedorEscolhido.querySelector('#limpar-fornecedor');
+    if (!link) return;
+    link.addEventListener('click', (ev) => {
+      ev.preventDefault();
+      fornecedor = null;
+      fornecedorEscolhido.textContent = 'Nenhum fornecedor selecionado.';
+      resultadoFornecedor.innerHTML = '';
+      alvo.innerHTML = ui.vazio('Escolha um fornecedor para ver os produtos.');
+    });
+  }
+
+  async function procurarFornecedor(termo) {
+    const t = termo.trim();
+    if (t.length < 2) {
+      resultadoFornecedor.innerHTML = '<p class="sub">Digite ao menos 2 caracteres.</p>';
+      return;
+    }
+
+    resultadoFornecedor.innerHTML = '<p class="sub">Procurando…</p>';
+
+    try {
+      const { data, error } = await sb.from('fornecedores')
+        .select('id, razao_social, nome_fantasia, cnpj_cpf')
+        .or(`razao_social.ilike.%${t}%,nome_fantasia.ilike.%${t}%,cnpj_cpf.ilike.%${t}%`)
+        .order('razao_social')
+        .limit(20);
+
+      if (error) throw new Error(error.message);
+
+      if (!data?.length) {
+        resultadoFornecedor.innerHTML = '<p class="sub">Nenhum fornecedor encontrado.</p>';
+        return;
+      }
+
+      resultadoFornecedor.innerHTML = `<div class="tabela-rolagem"><table>
+        <thead><tr><th>Razão social</th><th>Nome fantasia</th><th>CNPJ/CPF</th><th></th></tr></thead>
+        <tbody>${data.map((f) => `<tr>
+          <td>${ui.esc(f.razao_social || '')}</td>
+          <td>${ui.esc(f.nome_fantasia || '—')}</td>
+          <td class="mono">${ui.esc(f.cnpj_cpf || '—')}</td>
+          <td><button type="button" class="botao-pequeno"
+                data-fornecedor="${ui.esc(f.id)}">Selecionar</button></td>
+        </tr>`).join('')}</tbody>
+      </table></div>`;
+
+      for (const b of resultadoFornecedor.querySelectorAll('[data-fornecedor]')) {
+        b.addEventListener('click', () => {
+          const f = data.find((x) => x.id === b.dataset.fornecedor);
+          if (!f) return;
+          escolherFornecedor({
+            id: f.id,
+            nome: f.nome_fantasia || f.razao_social,
+            documento: f.cnpj_cpf,
+          });
+          resultadoFornecedor.innerHTML = '';
+        });
+      }
+    } catch (erro) {
+      resultadoFornecedor.innerHTML = `<p class="sub">${ui.esc(erro.message)}</p>`;
+    }
+  }
+
+  buscaFornecedor.addEventListener('input', () => {
+    clearTimeout(temporizadorFornecedor);
+    temporizadorFornecedor = setTimeout(() => procurarFornecedor(buscaFornecedor.value), 350);
   });
 
   await carregar(true);

@@ -1,6 +1,6 @@
 // Produtos por estabelecimento: lojas, produtos vinculados e estoque.
-import { sb, listar, criar, atualizar, excluir } from '../api.js?v=20261129c';
-import * as ui from '../ui.js?v=20261129c';
+import { sb, listar, criar, atualizar, excluir } from '../api.js?v=20261129d';
+import * as ui from '../ui.js?v=20261129d';
 
 const TAMANHO = 100;
 
