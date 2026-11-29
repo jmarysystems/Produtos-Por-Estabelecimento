@@ -1,6 +1,6 @@
 // Estoque por estabelecimento: colunas de estoque por loja, ordenação e Excel.
-import { sb, listar, atualizar } from '../api.js?v=20261129a';
-import * as ui from '../ui.js?v=20261129a';
+import { sb, listar, atualizar } from '../api.js?v=20261129b';
+import * as ui from '../ui.js?v=20261129b';
 
 const TAMANHO = 100;
 const MAX_EXPORT = 30000;
@@ -66,10 +66,12 @@ export async function render(raiz, ctx) {
         <h2>Estoque por estabelecimento</h2>
         <div class="linha-acoes">
           <span class="sub" id="resumo"></span>
+          <button type="button" class="botao-pequeno" id="importar">Importar lista</button>
           <button type="button" class="botao-pequeno" id="imprimir">Imprimir relatório</button>
           <button type="button" class="botao-pequeno" id="exportar">Exportar Excel</button>
         </div>
       </div>
+      <input type="file" id="arquivo" accept=".xlsx,.xls,.csv,.tsv,.txt" hidden>
       <div id="tabela"></div>
       <div class="linha-acoes" style="margin-top:12px;justify-content:center">
         <button type="button" class="botao-pequeno" id="mais" hidden>Carregar mais</button>
@@ -81,6 +83,9 @@ export async function render(raiz, ctx) {
   const botaoMais = raiz.querySelector('#mais');
   const botaoExportar = raiz.querySelector('#exportar');
   const botaoImprimir = raiz.querySelector('#imprimir');
+  const botaoImportar = raiz.querySelector('#importar');
+  const campoArquivo = raiz.querySelector('#arquivo');
+  let modoImportacao = 'padrao';
   const filtro = raiz.querySelector('#filtro');
   const situacaoSelect = raiz.querySelector('#situacao');
   const campoSelect = raiz.querySelector('#campo');
@@ -589,6 +594,287 @@ export async function render(raiz, ctx) {
     }
   }
 
+  // ---------------------------------------------------------------- importar
+  botaoImportar.addEventListener('click', () => {
+    const cabecalhosLojas = colunas.map((c) => `<th style="padding:8px 12px;
+        text-align:center;font-weight:600;color:#374151;border-bottom:1px solid #e5e7eb">
+        ${ui.esc(c.codigo)}<br>
+        <span style="font-weight:400;color:#6b7280">${ui.esc(c.cidade)}</span></th>`).join('');
+
+    const subLojas = colunas.map(() => `<th style="padding:6px 12px;text-align:center;
+        font-weight:400;color:#6b7280;border-bottom:1px solid #e5e7eb">ESTOQUE</th>`).join('');
+
+    const estilo = 'style="margin-top:14px;padding:14px 16px;background:#f8fafc;'
+      + 'border:1px solid #e5e7eb;border-radius:8px;color:#4b5563;font-size:13px;'
+      + 'line-height:1.55"';
+
+    const { fechar, corpo } = ui.modal({
+      titulo: 'Importar Lista',
+      largura: '980px',
+      corpo: `
+        <div style="display:flex;justify-content:flex-end;margin-bottom:4px">
+          <button type="button" id="cancelar-layout">Cancelar</button>
+        </div>
+
+        <div class="linha-acoes" style="margin-bottom:14px">
+          <button type="button" class="botao-pequeno ativa" data-aba="padrao">
+            Layout de Importação 01</button>
+          <button type="button" class="botao-pequeno" data-aba="cadastro">
+            Importar e Cadastrar Lista</button>
+        </div>
+
+        <div data-painel="padrao">
+          <h2 style="font-size:24px;margin:6px 0 16px;color:#111827">Layout de Importação 01</h2>
+          <table style="width:100%;border-collapse:collapse;font-size:13px">
+            <thead>
+              <tr>
+                <th style="padding:8px 12px;text-align:left;font-weight:600;
+                    color:#374151;border-bottom:1px solid #e5e7eb">SKU</th>
+                ${cabecalhosLojas}
+              </tr>
+              <tr>
+                <th style="padding:6px 12px"></th>
+                ${subLojas}
+              </tr>
+            </thead>
+          </table>
+          <div ${estilo}>
+            <p style="margin:0 0 8px">A <strong>primeira linha</strong> do arquivo deve conter
+              exatamente estes títulos — a ordem das colunas das lojas pode variar,
+              o sistema identifica pelo nome.</p>
+            <ul style="margin:0;padding-left:18px">
+              <li><strong>SKU</strong> — código do produto (obrigatório)</li>
+              <li><strong>LOJA 01 … LOJA 04</strong> — estoque de cada estabelecimento</li>
+              <li>Formatos aceitos: <strong>.xlsx</strong>, <strong>.csv</strong> ou
+                <strong>.tsv</strong></li>
+              <li>Usa apenas produtos <strong>já cadastrados</strong>: SKUs desconhecidos
+                são ignorados</li>
+            </ul>
+          </div>
+        </div>
+
+        <div data-painel="cadastro" hidden>
+          <h2 style="font-size:24px;margin:6px 0 16px;color:#111827">Importar e Cadastrar Lista</h2>
+          <table style="width:100%;border-collapse:collapse;font-size:13px">
+            <thead>
+              <tr>
+                <th style="padding:8px 12px;text-align:left;font-weight:600;
+                    color:#374151;border-bottom:1px solid #e5e7eb">SKU</th>
+                <th style="padding:8px 12px;text-align:left;font-weight:600;
+                    color:#374151;border-bottom:1px solid #e5e7eb">EAN</th>
+                <th style="padding:8px 12px;text-align:left;font-weight:600;
+                    color:#374151;border-bottom:1px solid #e5e7eb">DESCRIÇÃO</th>
+                <th style="padding:8px 12px;text-align:left;font-weight:600;
+                    color:#374151;border-bottom:1px solid #e5e7eb">UN.</th>
+                ${cabecalhosLojas}
+              </tr>
+              <tr>
+                <th style="padding:6px 12px"></th>
+                <th style="padding:6px 12px"></th>
+                <th style="padding:6px 12px"></th>
+                <th style="padding:6px 12px"></th>
+                ${subLojas}
+              </tr>
+            </thead>
+          </table>
+          <div ${estilo}>
+            <p style="margin:0 0 8px">A <strong>primeira linha</strong> do arquivo deve conter
+              exatamente estes títulos — a ordem das colunas das lojas pode variar,
+              o sistema identifica pelo nome.</p>
+            <ul style="margin:0;padding-left:18px">
+              <li><strong>SKU</strong> — código do produto (obrigatório)</li>
+              <li><strong>EAN</strong> — código de barras (se vazio, usa o SKU)</li>
+              <li><strong>DESCRIÇÃO</strong> — nome do produto</li>
+              <li><strong>UN.</strong> — unidade de venda (UN, KG, CX…)</li>
+              <li><strong>LOJA 01 … LOJA 04</strong> — estoque de cada estabelecimento</li>
+              <li>Formatos aceitos: <strong>.xlsx</strong>, <strong>.csv</strong> ou
+                <strong>.tsv</strong></li>
+            </ul>
+            <p style="margin:10px 0 0">
+              <strong>Como funciona:</strong> o sistema consulta o SKU.
+              Se <strong>já existir</strong>, apenas atualiza o estoque.
+              Se <strong>não existir</strong>, cadastra o produto com EAN, descrição e unidade
+              e depois grava o estoque.</p>
+          </div>
+        </div>
+
+        <div style="margin-top:16px">
+          <button type="button" class="botao-primario" id="btn-importar">
+            Importar lista</button>
+        </div>`,
+    });
+
+    corpo.querySelector('#cancelar-layout').addEventListener('click', fechar);
+
+    for (const aba of corpo.querySelectorAll('[data-aba]')) {
+      aba.addEventListener('click', () => {
+        modoImportacao = aba.dataset.aba;
+        for (const a of corpo.querySelectorAll('[data-aba]')) {
+          a.classList.toggle('ativa', a === aba);
+        }
+        for (const p of corpo.querySelectorAll('[data-painel]')) {
+          p.hidden = p.dataset.painel !== modoImportacao;
+        }
+      });
+    }
+
+    corpo.querySelector('#btn-importar').addEventListener('click', () => {
+      fechar();
+      campoArquivo.click();
+    });
+  });
+
+  campoArquivo.addEventListener('change', async () => {
+    const arquivo = campoArquivo.files?.[0];
+    if (!arquivo) return;
+
+    const modoCadastro = modoImportacao === 'cadastro';
+
+    try {
+      ui.toast('Lendo arquivo…');
+      const linhas = await lerArquivo(arquivo);
+      if (!linhas.length) { ui.toast('Arquivo sem linhas.', 'erro'); return; }
+
+      const cabecalho = linhas[0].map((c) => String(c || '').trim().toUpperCase());
+      const indiceDe = (partes) => cabecalho.findIndex(
+        (h) => partes.some((p) => h === p || h.includes(p)));
+
+      const indiceEan = indiceDe(['EAN']);
+      const indiceDescricao = indiceDe(['DESCRIÇÃO', 'DESCRICAO']);
+      const indiceUnidade = indiceDe(['UN.', 'UN', 'UNIDADE']);
+
+      const mapaColunas = colunas.map((c) => {
+        let indice = cabecalho.findIndex((h) => h === (c.nome || '').toUpperCase());
+        if (indice < 0) indice = cabecalho.findIndex((h) => h === c.codigo.toUpperCase());
+        return indice;
+      });
+
+      if (mapaColunas.every((i) => i < 0)) {
+        ui.toast('Cabeçalho sem as colunas das lojas.', 'erro');
+        return;
+      }
+
+      const registros = [];
+      for (const linha of linhas.slice(1)) {
+        const sku = String(linha[0] || '').trim();
+        if (!sku) continue;
+
+        const estoques = {};
+        colunas.forEach((c, i) => {
+          if (mapaColunas[i] >= 0) {
+            estoques[c.id] = Number(String(linha[mapaColunas[i]] ?? '')
+              .replace(/\\./g, '').replace(',', '.')) || 0;
+          }
+        });
+
+        registros.push({
+          sku,
+          estoques,
+          ean: indiceEan >= 0 ? String(linha[indiceEan] || '').trim() : '',
+          descricao: indiceDescricao >= 0 ? String(linha[indiceDescricao] || '').trim() : '',
+          unidade: indiceUnidade >= 0 ? String(linha[indiceUnidade] || '').trim() : '',
+        });
+      }
+
+      if (!registros.length) { ui.toast('Nenhum SKU no arquivo.', 'erro'); return; }
+
+      const skus = [...new Set(registros.map((r) => r.sku))];
+      const produtos = [];
+      for (let i = 0; i < skus.length; i += 200) {
+        const { data, error } = await sb.from('produtos')
+          .select('id, sku').in('sku', skus.slice(i, i + 200));
+        if (error) throw new Error(error.message);
+        produtos.push(...(data || []));
+      }
+
+      const porSku = new Map(produtos.map((p) => [p.sku, p]));
+      let criados = 0;
+
+      if (modoCadastro) {
+        const novos = [];
+        const vistos = new Set();
+        for (const r of registros) {
+          if (porSku.has(r.sku) || vistos.has(r.sku)) continue;
+          vistos.add(r.sku);
+          novos.push({
+            sku: r.sku,
+            ean: r.ean || r.sku,
+            descricao: r.descricao || `PRODUTO ${r.sku}`,
+            unidade: r.unidade || 'UN',
+            ativo: true,
+            origem: 'estoque-import',
+          });
+        }
+
+        for (let i = 0; i < novos.length; i += 100) {
+          const { data, error } = await sb.from('produtos')
+            .insert(novos.slice(i, i + 100)).select('id, sku');
+          if (error && !String(error.message).includes('duplicate')) {
+            throw new Error(error.message);
+          }
+          for (const p of data || []) porSku.set(p.sku, p);
+          criados += (data || []).length;
+        }
+      }
+
+      const semProduto = registros.filter((r) => !porSku.has(r.sku)).map((r) => r.sku);
+
+      // vínculos existentes
+      const ids = [...porSku.values()].map((p) => p.id);
+      const existentes = new Map();
+      for (let i = 0; i < ids.length; i += 200) {
+        const { data, error } = await sb.from('produto_por_estabelecimento')
+          .select('id, produto_id, loja_id')
+          .in('produto_id', ids.slice(i, i + 200));
+        if (error) throw new Error(error.message);
+        for (const v of data || []) existentes.set(`${v.produto_id}:${v.loja_id}`, v.id);
+      }
+
+      let inseridos = 0;
+      let atualizados = 0;
+
+      for (const r of registros) {
+        const produto = porSku.get(r.sku);
+        if (!produto) continue;
+
+        for (const c of colunas) {
+          const valor = r.estoques[c.id];
+          if (valor === undefined) continue;
+
+          const chave = `${produto.id}:${c.id}`;
+          const idExistente = existentes.get(chave);
+
+          if (idExistente) {
+            const { error } = await sb.from('produto_por_estabelecimento')
+              .update({ estoque: valor, atualizado_em: new Date().toISOString() })
+              .eq('id', idExistente);
+            if (error) throw new Error(error.message);
+            atualizados += 1;
+          } else {
+            const { data, error } = await sb.from('produto_por_estabelecimento')
+              .insert({ loja_id: c.id, produto_id: produto.id, estoque: valor })
+              .select('id');
+            if (error) throw new Error(error.message);
+            if (data?.[0]) existentes.set(chave, data[0].id);
+            inseridos += 1;
+          }
+        }
+      }
+
+      ui.toast(`${atualizados} estoque(s) atualizado(s)`
+        + (inseridos ? ` · ${inseridos} novo(s)` : '')
+        + (criados ? ` · ${criados} produto(s) cadastrado(s)` : '')
+        + (semProduto.length ? ` · ${semProduto.length} SKU(s) sem cadastro` : ''));
+
+      await carregar(true);
+    } catch (erro) {
+      ui.toast(erro.message, 'erro');
+    } finally {
+      campoArquivo.value = '';
+      modoImportacao = 'padrao';
+    }
+  });
+
   // ---------------------------------------------------------------- eventos
   botaoMais.addEventListener('click', () => {
     botaoMais.disabled = true;
@@ -623,4 +909,24 @@ export async function render(raiz, ctx) {
   });
 
   await carregar(true);
+}
+
+// ------------------------------------------------------------------ arquivo
+async function lerArquivo(arquivo) {
+  const nome = arquivo.name.toLowerCase();
+
+  if (nome.endsWith('.xlsx') || nome.endsWith('.xls')) {
+    const XLSX = await import('https://cdn.sheetjs.com/xlsx-0.20.3/package/xlsx.mjs');
+    const buffer = await arquivo.arrayBuffer();
+    const livro = XLSX.read(buffer, { type: 'array' });
+    const planilha = livro.Sheets[livro.SheetNames[0]];
+    return XLSX.utils.sheet_to_json(planilha, { header: 1, blankrows: false, raw: false });
+  }
+
+  const texto = await arquivo.text();
+  return texto.split(/\r?\n/).filter((l) => l.trim()).map((linha) => {
+    if (linha.includes('\t')) return linha.split('\t');
+    if (linha.includes(';')) return linha.split(';');
+    return linha.split(',');
+  });
 }
