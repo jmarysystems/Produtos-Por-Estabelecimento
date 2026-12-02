@@ -428,3 +428,27 @@ input[type="checkbox"], input[type="radio"] { width: auto; }
 .lista-usuarios .doc { color: var(--texto-suave); font-size: .8rem; }
 .duas-colunas { display: grid; grid-template-columns: 320px 1fr; gap: 18px; align-items: start; }
 @media (max-width: 860px) { .duas-colunas { grid-template-columns: 1fr; } }
+
+/* ---------------- layout com barra no topo (relatório mensal) ---------------- */
+.topo-app{min-height:100vh;background:#f4f6fa}
+.topo-nav{display:flex;align-items:center;gap:18px;background:#132a4a;color:#fff;
+  padding:10px 20px;box-shadow:0 2px 6px rgba(15,39,68,.18)}
+.topo-marca{display:flex;align-items:center;gap:10px;font-weight:600;font-size:15px}
+.topo-icone{display:inline-flex;align-items:center;justify-content:center;width:30px;height:30px;
+  border-radius:8px;background:#1d4ed8;font-size:15px}
+.topo-menu{display:flex;gap:8px;margin-left:10px}
+.topo-item{display:flex;align-items:center;gap:8px;padding:9px 16px;border-radius:8px;
+  color:#dbe6f5;text-decoration:none;font-size:14px;background:#1e3a63}
+.topo-item.ativo{background:#2f6fbf;color:#fff;font-weight:600}
+.topo-item:hover{background:#2a548c;color:#fff}
+.topo-usuario{margin-left:auto;display:flex;align-items:center;gap:12px;font-size:13px;color:#c7d6ea}
+.topo-usuario button{background:#1e3a63;color:#fff;border:none;border-radius:7px;
+  padding:7px 14px;cursor:pointer;font:inherit}
+.topo-usuario button:hover{background:#2a548c}
+.topo-conteudo{padding:20px 22px 60px}
+
+/* tabela do relatório mensal */
+.tabela-mensal{font-size:11px}
+.tabela-mensal thead th{font-size:9px;padding:6px 5px}
+.tabela-mensal tbody td{padding:5px 5px}
+.tabela-mensal td.zero-mensal{color:#9ca3af}

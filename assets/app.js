@@ -1,9 +1,9 @@
 // Shell: login, layout e rota única.
-import { sb, sair, sessao, meuPerfil, entrar, minhasPermissoes } from './api.js?v=20261201a';
-import { SISTEMA } from './config.js?v=20261201a';
-import * as ui from './ui.js?v=20261201a';
-import * as estoque from './views/estoque.js?v=20261201a';
-import * as tela from './views/tela.js?v=20261201a';
+import { sb, sair, sessao, meuPerfil, entrar, minhasPermissoes } from './api.js?v=20261201b';
+import { SISTEMA } from './config.js?v=20261201b';
+import * as ui from './ui.js?v=20261201b';
+import * as estoque from './views/estoque.js?v=20261201b';
+import * as tela from './views/tela.js?v=20261201b';
 
 const app = document.getElementById('app');
 let perfil = null;
@@ -61,6 +61,10 @@ function iniciarApp() {
             <span class="icone">☰</span>Produtos por Estabelecimento</a>
           <a class="nav-item" data-rota="estoque" href="#/estoque">
             <span class="icone">▦</span>Estoque por Estabelecimento</a>
+          <a class="nav-item" data-rota="mensal" href="mensal.html" target="_blank"
+             rel="noopener">
+            <span class="icone">▤</span>Estoque Atual e Quantidade Vendida
+            <br>Por Mês Por Estabelecimento</a>
         </nav>
         <div class="sidebar-rodape">
           <div class="quem">${ui.esc(perfil.nome)}</div>
