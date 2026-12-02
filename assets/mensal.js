@@ -1,7 +1,7 @@
 // Estoque Atual e Quantidade Vendida por Mês por Estabelecimento.
-import { sb, sessao, meuPerfil, entrar, sair } from './api.js?v=20261201d';
-import { SISTEMA } from './config.js?v=20261201d';
-import * as ui from './ui.js?v=20261201d';
+import { sb, sessao, meuPerfil, entrar, sair } from './api.js?v=20261201e';
+import { SISTEMA } from './config.js?v=20261201e';
+import * as ui from './ui.js?v=20261201e';
 
 const app = document.getElementById('app');
 const MESES = ['Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho',
@@ -128,7 +128,7 @@ function desenharTela() {
 }
 
 function consulta() {
-  let q = sb.from('vw_estoque_vendas_mensais')
+  let q = sb.from('produto_estoque_vendas_mensais')
     .select('*', { count: 'exact' })
     .eq('loja_id', lojaId)
     .eq('ano', Number(ano));
