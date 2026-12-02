@@ -1,7 +1,7 @@
 // Estoque Atual e Quantidade Vendida por Mês por Estabelecimento.
-import { sb, sessao, meuPerfil, entrar, sair } from './api.js?v=20261201f';
-import { SISTEMA } from './config.js?v=20261201f';
-import * as ui from './ui.js?v=20261201f';
+import { sb, sessao, meuPerfil, entrar, sair } from './api.js?v=20261201g';
+import { SISTEMA } from './config.js?v=20261201g';
+import * as ui from './ui.js?v=20261201g';
 
 const app = document.getElementById('app');
 const MESES = ['Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho',
@@ -12,12 +12,13 @@ let lojas = [];
 let lojaId = '';
 let ano = String(new Date().getFullYear());
 let busca = '';
+let situacao = 'ativos';
 let itens = [];
 let total = 0;
 let pedido = 0;
 
-const numero = (v) => (Number(v) || 0).toLocaleString('pt-BR', {
-  minimumFractionDigits: 3, maximumFractionDigits: 3,
+const numero = (v, casas = 3) => (Number(v) || 0).toLocaleString('pt-BR', {
+  minimumFractionDigits: casas, maximumFractionDigits: casas,
 });
 
 function telaLogin(mensagem = '') {
@@ -79,11 +80,17 @@ function desenharTela() {
 
       <main class="topo-conteudo">
         <div class="cartao" style="margin-bottom:16px">
-          <div class="grade grade-3" style="max-width:1200px">
+          <div class="grade grade-3" style="max-width:1400px">
             <label class="campo"><span>Loja</span>
               <select id="loja"></select></label>
             <label class="campo"><span>Ano</span>
               <select id="ano"></select></label>
+            <label class="campo"><span>Situação</span>
+              <select id="situacao">
+                <option value="ativos" selected>Ativos</option>
+                <option value="inativos">Inativos</option>
+                <option value="todos">Todos</option>
+              </select></label>
             <label class="campo"><span>Filtrar</span>
               <input type="search" id="busca" placeholder="SKU, EAN ou descrição"></label>
           </div>
@@ -96,7 +103,7 @@ function desenharTela() {
               <span class="sub" id="resumo"></span>
               <button type="button" class="botao-pequeno" id="imprimir">Imprimir</button>
               <button type="button" class="botao-pequeno" id="rupturas">
-                Análise de Ruptura e Transferência</button>
+                Análise de Ruptura e Transferência(Ativos)</button>
             </div>
           </div>
           <div id="alvo"><div class="carregando">Carregando…</div></div>
@@ -120,6 +127,13 @@ function desenharTela() {
   selAno.value = ano;
   selAno.addEventListener('change', () => { ano = selAno.value; carregar(); });
 
+  const selSituacao = document.getElementById('situacao');
+  selSituacao.value = situacao;
+  selSituacao.addEventListener('change', () => {
+    situacao = selSituacao.value;
+    carregar();
+  });
+
   let temporizador = null;
   document.getElementById('busca').addEventListener('input', (ev) => {
     clearTimeout(temporizador);
@@ -130,11 +144,19 @@ function desenharTela() {
   document.getElementById('rupturas').addEventListener('click', gerarRupturas);
 }
 
+function filtroAtivo(consulta) {
+  if (situacao === 'ativos') return consulta.eq('produtos.ativo', true);
+  if (situacao === 'inativos') return consulta.eq('produtos.ativo', false);
+  return consulta;
+}
+
 function consulta() {
   let q = sb.from('produto_estoque_vendas_mensais')
-    .select('*', { count: 'exact' })
+    .select('*, produtos!inner(ativo)', { count: 'exact' })
     .eq('loja_id', lojaId)
     .eq('ano', Number(ano));
+
+  q = filtroAtivo(q);
 
   const t = busca.replace(/[%,()]/g, ' ').trim();
   if (t) q = q.or(`sku.ilike.%${t}%,ean.ilike.%${t}%,descricao.ilike.%${t}%`);
@@ -173,7 +195,8 @@ async function carregarMais() {
   const meu = pedido;
 
   try {
-    const { data, error, count } = await consulta().range(itens.length, itens.length + PAGINA - 1);
+    const { data, error, count } = await consulta()
+      .range(itens.length, itens.length + PAGINA - 1);
     if (error) throw new Error(error.message);
     if (meu !== pedido) return;
 
@@ -282,294 +305,240 @@ function imprimir() {
   janela.document.close();
 }
 
-
-// ------------------------------------------------ rupturas e transferências
-function numeroBR(v, casas = 1) {
-  return (Number(v) || 0).toLocaleString('pt-BR', {
-    minimumFractionDigits: casas, maximumFractionDigits: casas,
-  });
-}
-
-async function paginar(montarConsulta) {
+// ------------------------------------------- análise de ruptura e transferência
+async function paginar(montar) {
   const LOTE = 1000;
   const saida = [];
   let inicio = 0;
 
   for (;;) {
-    const { data, error } = await montarConsulta().range(inicio, inicio + LOTE - 1);
+    // eslint-disable-next-line no-await-in-loop
+    const { data, error } = await montar().range(inicio, inicio + LOTE - 1);
     if (error) throw new Error(error.message);
     if (!data || !data.length) break;
     saida.push(...data);
     if (data.length < LOTE) break;
     inicio += LOTE;
-    if (inicio > 40000) break;
+    if (inicio > 60000) break;
   }
 
   return saida;
 }
 
+const refDe = (mes) => {
+  const d3 = ((mes.mes_09 || 0) + (mes.mes_10 || 0) + (mes.mes_11 || 0)) / 91;
+  const d6 = ((mes.mes_06 || 0) + (mes.mes_07 || 0) + (mes.mes_08 || 0)
+    + (mes.mes_09 || 0) + (mes.mes_10 || 0) + (mes.mes_11 || 0)) / 183;
+  return Math.max(d3, d6);
+};
+
 async function gerarRupturas() {
   const botao = document.getElementById('rupturas');
   const rotulo = botao.textContent;
   botao.disabled = true;
-  botao.textContent = 'Gerando…';
+  botao.textContent = 'Gerando relatório…';
 
   try {
     const anoRef = Number(ano);
-    const DIAS = 365;
-    const COBERTURA_DIAS = 15;
+    const STATUS = { Ruptura: 0, 'Crítico': 1, 'Atenção': 2 };
 
-    // 1) produtos em ruptura (sem estoque mas com venda) em cada loja
-    const rupturas = [];
-    for (const loja of lojas) {
-      // eslint-disable-next-line no-await-in-loop
-      const linhasLoja = await paginar(() => sb
-        .from('produto_estoque_vendas_mensais')
-        .select('sku, ean, descricao, unidade, estoque, total_ano')
-        .eq('loja_id', loja.id)
-        .eq('ano', anoRef)
-        .lte('estoque', 0)
-        .gt('total_ano', 0)
-        .order('sku', { ascending: true }));
+    // 1) itens em risco (view já aplica os critérios do modelo)
+    let consultaRisco = sb.from('vw_ruptura_loja')
+      .select('loja_id, sku, descricao, unidade, estoque, m9, m10, m11, d3, d6, ref, dias, situacao, need')
+      .eq('ano', anoRef)
+      .not('situacao', 'is', null);
 
-      for (const l of linhasLoja) {
-        rupturas.push({
-          sku: l.sku, ean: l.ean, descricao: l.descricao, unidade: l.unidade,
-          lojaId: loja.id, loja: loja.nome.split(' - ')[0],
-          estoque: Number(l.estoque) || 0,
-          totalAno: Number(l.total_ano) || 0,
-          media: (Number(l.total_ano) || 0) / DIAS,
-        });
-      }
-    }
+    if (situacao === 'ativos') consultaRisco = consultaRisco.eq('ativo', true);
+    if (situacao === 'inativos') consultaRisco = consultaRisco.eq('ativo', false);
 
-    // 2) estoque das mesmas SKUs em outras lojas
-    const skus = Array.from(new Set(rupturas.map((r) => r.sku)));
-    const estoquePorSku = new Map();
+    const risco = await paginar(() => consultaRisco.order('sku', { ascending: true }));
+
+    // 2) itens com giro por loja (card)
+    const { data: giro } = await sb.from('vw_giro_loja')
+      .select('loja_id, itens').eq('ano', anoRef);
+
+    // 3) estoque das mesmas SKUs em todas as lojas (para origem e rede)
+    const skus = Array.from(new Set(risco.map((r) => r.sku)));
+    const porSku = new Map();
 
     for (let i = 0; i < skus.length; i += 100) {
       const lote = skus.slice(i, i + 100);
       // eslint-disable-next-line no-await-in-loop
-      const { data, error } = await sb
-        .from('produto_estoque_vendas_mensais')
-        .select('sku, loja_id, estoque, total_ano')
+      const { data, error } = await sb.from('produto_estoque_vendas_mensais')
+        .select('sku, loja_id, estoque, mes_06, mes_07, mes_08, mes_09, mes_10, mes_11')
         .eq('ano', anoRef)
-        .in('sku', lote)
-        .gt('estoque', 0);
+        .in('sku', lote);
 
       if (error) throw new Error(error.message);
 
       for (const l of data || []) {
-        if (!estoquePorSku.has(l.sku)) estoquePorSku.set(l.sku, []);
-        estoquePorSku.get(l.sku).push({
-          lojaId: l.loja_id,
-          estoque: Number(l.estoque) || 0,
-          media: (Number(l.total_ano) || 0) / DIAS,
-        });
+        if (!porSku.has(l.sku)) porSku.set(l.sku, {});
+        porSku.get(l.sku)[l.loja_id] = {
+          est: Number(l.estoque) || 0,
+          ref: refDe(l),
+          m10: Number(l.mes_10) || 0,
+          m11: Number(l.mes_11) || 0,
+        };
       }
     }
 
-    // 3) sugestões de transferência
-    const sugestoes = [];
-    for (const r of rupturas) {
-      const origens = (estoquePorSku.get(r.sku) || [])
-        .filter((o) => o.lojaId !== r.lojaId && o.estoque > 0)
-        .sort((a, b) => b.estoque - a.estoque);
+    const numeroLoja = (id) => Number((lojas.find((l) => l.id === id)?.nome || '')
+      .match(/LOJA\s*(\d+)/)?.[1] || 0);
 
-      if (!origens.length) continue;
+    // 4) rupturas ordenadas (ruptura → crítico → atenção, maior giro primeiro)
+    const ordenadas = [...risco].sort((a, b) => (
+      (STATUS[a.situacao] ?? 3) - (STATUS[b.situacao] ?? 3)
+      || Number(b.ref) - Number(a.ref)
+    ));
 
-      const falta = Math.ceil(r.media * COBERTURA_DIAS - r.estoque);
-      const origem = origens[0];
-      const sobra = Math.floor(origem.estoque - origem.media * COBERTURA_DIAS);
+    const recebido = new Map();    // chave loja|sku -> qtd
+    const origemDe = new Map();    // chave loja|sku -> loja origem (nº)
+    const mv = [];
+    const estoqueAtual = new Map(); // sku -> {lojaId: est}
 
-      if (sobra <= 0) continue;
-
-      const qtd = Math.min(sobra, Math.max(falta, Math.ceil(r.media * 7)));
-
-      sugestoes.push({
-        sku: r.sku, descricao: r.descricao, unidade: r.unidade,
-        origem: (lojas.find((l) => l.id === origem.lojaId)?.nome || '')
-          .split(' - ')[0],
-        destino: r.loja,
-        qtd,
-        estoqueDestino: r.estoque,
-        mediaDestino: r.media,
-        estoqueOrigem: origem.estoque,
-        mediaOrigem: origem.media,
-      });
+    for (const r of risco) {
+      const chaveSku = r.sku;
+      if (!estoqueAtual.has(chaveSku)) {
+        const mapa = {};
+        for (const [lojaId, dados] of Object.entries(porSku.get(chaveSku) || {})) {
+          mapa[lojaId] = dados.est;
+        }
+        estoqueAtual.set(chaveSku, mapa);
+      }
     }
 
-    abrirRelatorioRupturas(rupturas, sugestoes, anoRef);
+    for (const r of ordenadas) {
+      const chave = `${r.loja_id}|${r.sku}`;
+      const precisa = Number(r.need) || 0;
+      if (precisa <= 0) continue;
+
+      const estoques = estoqueAtual.get(r.sku) || {};
+      let melhor = null;
+      let melhorSobra = 0;
+
+      for (const loja of lojas) {
+        if (loja.id === r.loja_id) continue;
+        const info = (porSku.get(r.sku) || {})[loja.id];
+        if (!info) continue;
+
+        const atual = estoques[loja.id] !== undefined ? estoques[loja.id] : info.est;
+        if (atual <= 0) continue;
+
+        const semGiro = info.m10 === 0 && info.m11 === 0;
+        const sobra = semGiro ? atual : Math.max(atual - info.ref * 60, 0);
+
+        if (sobra > melhorSobra) {
+          melhorSobra = sobra;
+          melhor = { loja, info, atual };
+        }
+      }
+
+      if (!melhor || melhorSobra <= 0) continue;
+
+      const fracionado = /KG|LT|L\b|FRAC/i.test(r.unidade || '');
+      const minimo = fracionado ? 0.5 : 2;
+      const qtd = Math.min(melhorSobra, precisa);
+      if (qtd < minimo) continue;
+
+      recebido.set(chave, (recebido.get(chave) || 0) + qtd);
+      origemDe.set(chave, numeroLoja(melhor.loja.id));
+
+      estoques[melhor.loja.id] = melhor.atual - qtd;
+
+      const estDestino = Number(r.estoque) || 0;
+      const refDestino = Number(r.ref) || 0;
+      const refOrigem = melhor.info.ref;
+
+      mv.push([
+        r.sku, r.descricao, numeroLoja(melhor.loja.id), numeroLoja(r.loja_id),
+        Number(qtd.toFixed(3)), r.situacao,
+        estDestino, Number(refDestino.toFixed(4)),
+        estDestino <= 0 ? 0 : Number((estDestino / refDestino).toFixed(2)),
+        Number(melhor.atual.toFixed(3)), Number(refOrigem.toFixed(4)),
+        refOrigem > 0 ? Number(((melhor.atual - qtd) / refOrigem).toFixed(2)) : null,
+      ]);
+    }
+
+    const rp = risco.map((r) => {
+      const chave = `${r.loja_id}|${r.sku}`;
+      const got = recebido.get(chave) || 0;
+      const need = Number(r.need) || 0;
+
+      return [
+        numeroLoja(r.loja_id), r.sku, r.descricao, Number(Number(r.estoque).toFixed(3)),
+        Number(r.m9) || 0, Number(r.m10) || 0, Number(r.m11) || 0,
+        Number(Number(r.d3).toFixed(4)), Number(Number(r.d6).toFixed(4)),
+        Number(Number(r.ref).toFixed(4)),
+        Number(r.estoque) <= 0 ? 0 : Number(r.dias),
+        r.situacao, need, Number(got.toFixed(3)),
+        origemDe.get(chave) ? `Loja ${origemDe.get(chave)}` : '—',
+        Number(Math.max(need - got, 0).toFixed(3)),
+        got > 0 ? 'Transferido' : 'Sem origem',
+      ];
+    });
+
+    // RD: rede por produto
+    const rdMap = new Map();
+    for (const r of risco) {
+      if (!rdMap.has(r.sku)) rdMap.set(r.sku, { d: r.descricao, l: [null, null, null, null] });
+      const item = rdMap.get(r.sku);
+      const n = numeroLoja(r.loja_id);
+      if (n >= 1 && n <= 4) {
+        const est = Number(r.estoque) || 0;
+        const ref = Number(r.ref) || 0;
+        item.l[n - 1] = [est, Number(ref.toFixed(4)), est <= 0 ? 0 : Number((est / ref).toFixed(2))];
+      }
+    }
+
+    const rd = Array.from(rdMap.entries()).map(([sku, v]) => [sku, v.d, v.l]);
+
+    const act = {};
+    for (const g of giro || []) act[numeroLoja(g.loja_id)] = Number(g.itens) || 0;
+
+    const dados = { mv, rp, rd, act };
+
+    // 5) injeta no modelo
+    const resposta = await fetch(`assets/relatorio-rupturas.html?v=${Date.now()}`);
+    if (!resposta.ok) throw new Error('Modelo do relatório não encontrado.');
+    const template = await resposta.text();
+
+    const inicio = template.indexOf('const D=');
+    const abre = template.indexOf('{', inicio);
+    let nivel = 0;
+    let emTexto = false;
+    let escape = false;
+    let fim = -1;
+
+    for (let i = abre; i < template.length; i += 1) {
+      const ch = template[i];
+      if (emTexto) {
+        if (escape) escape = false;
+        else if (ch === '\\') escape = true;
+        else if (ch === '"') emTexto = false;
+        continue;
+      }
+      if (ch === '"') emTexto = true;
+      else if (ch === '{') nivel += 1;
+      else if (ch === '}') {
+        nivel -= 1;
+        if (nivel === 0) { fim = i; break; }
+      }
+    }
+
+    if (abre < 0 || fim < 0) throw new Error('Modelo do relatório inválido.');
+
+    const html = template.slice(0, abre) + JSON.stringify(dados) + template.slice(fim + 1);
+
+    const janela = window.open('', '_blank');
+    if (!janela) { ui.toast('Libere pop-ups para ver o relatório.', 'erro'); return; }
+    janela.document.write(html);
+    janela.document.close();
   } catch (erro) {
     ui.toast(erro.message, 'erro');
   } finally {
     botao.disabled = false;
     botao.textContent = rotulo;
   }
-}
-
-function abrirRelatorioRupturas(rupturas, sugestoes, anoRef) {
-  const hoje = new Date().toLocaleDateString('pt-BR');
-  const totalRuptura = rupturas.length;
-  const totalSugestoes = sugestoes.length;
-  const totalUnidades = sugestoes.reduce((s, x) => s + x.qtd, 0);
-
-  const linhasRuptura = rupturas.map((r) => `
-    <tr>
-      <td class="mono">${ui.esc(r.sku)}</td>
-      <td>${ui.esc(r.descricao || '')}</td>
-      <td>${ui.esc(r.loja)}</td>
-      <td class="n">${numeroBR(r.estoque, 3)}</td>
-      <td class="n">${numeroBR(r.totalAno, 0)}</td>
-      <td class="n">${numeroBR(r.media, 2)}</td>
-      <td><span class="b Ruptura">Ruptura</span></td>
-    </tr>`).join('');
-
-  const linhasSugestao = sugestoes.map((s) => `
-    <tr>
-      <td class="mono">${ui.esc(s.sku)}</td>
-      <td>${ui.esc(s.descricao || '')}</td>
-      <td>${ui.esc(s.origem)}</td>
-      <td>${ui.esc(s.destino)}</td>
-      <td class="n"><b>${numeroBR(s.qtd, 0)}</b></td>
-      <td class="n">${numeroBR(s.estoqueOrigem, 0)}</td>
-      <td class="n">${numeroBR(s.estoqueDestino, 3)}</td>
-      <td class="n">${numeroBR(s.mediaDestino, 2)}</td>
-    </tr>`).join('');
-
-  const html = `<!doctype html>
-<html lang="pt-BR"><head><meta charset="utf-8">
-<title>Transferências entre Lojas e Rupturas – Claeck Supermercado</title>
-<link rel="stylesheet" href="assets/rupturas.css?v=20261201f">
-</head>
-<body>
-<header>
-  <h1>Transferências entre Lojas e Rupturas – Claeck Supermercado</h1>
-  <p>Relatório 219 (estoque atual e vendas por mês) · vendas de 01/01 a 31/12/${anoRef}
-     · estoque atual · Lojas 1 a 4 · gerado em ${hoje}</p>
-</header>
-
-<nav id="nav">
-  <button class="on" data-tab="resumo">Resumo</button>
-  <button data-tab="sugestoes">Transferências sugeridas</button>
-  <button data-tab="rupturas">Rupturas</button>
-</nav>
-
-<main>
-  <section class="tab on" id="tab-resumo">
-    <div class="cards">
-      <div class="card r"><small>Produtos em ruptura</small><b>${numeroBR(totalRuptura, 0)}</b></div>
-      <div class="card a"><small>Transferências sugeridas</small><b>${numeroBR(totalSugestoes, 0)}</b></div>
-      <div class="card g"><small>Unidades a transferir</small><b>${numeroBR(totalUnidades, 0)}</b></div>
-      ${lojas.map((l) => {
-        const qtd = rupturas.filter((r) => r.lojaId === l.id).length;
-        return `<div class="card"><small>${ui.esc(l.nome)}</small><b>${numeroBR(qtd, 0)}</b></div>`;
-      }).join('')}
-    </div>
-
-    <div class="box">
-      <p><b>Como ler este relatório</b></p>
-      <ul>
-        <li><b>Ruptura</b>: produto com venda no ano e estoque atual zerado ou negativo.</li>
-        <li><b>Transferência sugerida</b>: a loja com maior sobra envia para a loja em ruptura,
-            cobrindo ${15} dias de venda (mínimo de 7 dias).</li>
-        <li>Sobra da origem = estoque − (venda média diária × 15 dias).</li>
-        <li>Confira o saldo físico antes de efetivar cada transferência.</li>
-      </ul>
-    </div>
-
-    <h2>Resumo por loja</h2>
-    <div class="box">
-      <table>
-        <thead><tr>
-          <th>Loja</th><th class="n">Rupturas</th><th class="n">A receber</th>
-          <th class="n">A enviar</th>
-        </tr></thead>
-        <tbody>
-          ${lojas.map((l) => {
-            const nome = l.nome.split(' - ')[0];
-            const rec = sugestoes.filter((s) => s.destino === nome).length;
-            const env = sugestoes.filter((s) => s.origem === nome).length;
-            return `<tr><td>${ui.esc(l.nome)}</td>
-              <td class="n">${numeroBR(rupturas.filter((r) => r.lojaId === l.id).length, 0)}</td>
-              <td class="n">${numeroBR(rec, 0)}</td>
-              <td class="n">${numeroBR(env, 0)}</td></tr>`;
-          }).join('')}
-        </tbody>
-      </table>
-    </div>
-  </section>
-
-  <section class="tab" id="tab-sugestoes">
-    <h2>Transferências sugeridas</h2>
-    <div class="tools">
-      <input id="filtro-sug" type="search" placeholder="SKU, produto ou loja">
-      <button type="button" onclick="window.print()">Imprimir</button>
-    </div>
-    <div class="box">
-      <table id="tab-sugestoes-tabela">
-        <thead><tr>
-          <th>Código</th><th>Produto</th><th>Origem</th><th>Destino</th>
-          <th class="n">Qtd. a transferir</th><th class="n">Estoque origem</th>
-          <th class="n">Estoque destino</th><th class="n">Méd. diária destino</th>
-        </tr></thead>
-        <tbody>${linhasSugestao || '<tr><td colspan="8">Nenhuma transferência sugerida.</td></tr>'}</tbody>
-      </table>
-    </div>
-  </section>
-
-  <section class="tab" id="tab-rupturas">
-    <h2>Rupturas</h2>
-    <div class="tools">
-      <input id="filtro-rup" type="search" placeholder="SKU, produto ou loja">
-      <button type="button" onclick="window.print()">Imprimir</button>
-    </div>
-    <div class="box">
-      <table id="tab-rupturas-tabela">
-        <thead><tr>
-          <th>Código</th><th>Produto</th><th>Loja</th>
-          <th class="n">Estoque atual</th><th class="n">Venda no ano</th>
-          <th class="n">Méd. diária</th><th>Situação</th>
-        </tr></thead>
-        <tbody>${linhasRuptura || '<tr><td colspan="7">Nenhuma ruptura encontrada.</td></tr>'}</tbody>
-      </table>
-    </div>
-  </section>
-</main>
-
-<footer>Sugestões geradas a partir do relatório 219 do ERP.
-  Confira o saldo físico antes de efetivar cada transferência.</footer>
-
-<script>
-document.getElementById('nav').addEventListener('click', (ev) => {
-  const b = ev.target.closest('button');
-  if (!b) return;
-  document.querySelectorAll('#nav button').forEach((x) => x.classList.toggle('on', x === b));
-  document.querySelectorAll('.tab').forEach((s) => {
-    s.classList.toggle('on', s.id === 'tab-' + b.dataset.tab);
-  });
-});
-
-function ligarFiltro(idCampo, idTabela) {
-  const campo = document.getElementById(idCampo);
-  const tabela = document.getElementById(idTabela);
-  if (!campo || !tabela) return;
-  campo.addEventListener('input', () => {
-    const termo = campo.value.trim().toLowerCase();
-    tabela.querySelectorAll('tbody tr').forEach((tr) => {
-      tr.style.display = !termo || tr.textContent.toLowerCase().includes(termo) ? '' : 'none';
-    });
-  });
-}
-ligarFiltro('filtro-sug', 'tab-sugestoes-tabela');
-ligarFiltro('filtro-rup', 'tab-rupturas-tabela');
-<\/script>
-</body></html>`;
-
-  const janela = window.open('', '_blank');
-  if (!janela) { ui.toast('Libere pop-ups para ver o relatório.', 'erro'); return; }
-  janela.document.write(html);
-  janela.document.close();
 }
 
 async function iniciar() {
