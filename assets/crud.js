@@ -1,6 +1,6 @@
 // Tela genérica de cadastro: lista, filtro, formulário e exclusão.
-import { listar, criar, atualizar, excluir } from './api.js?v=20261129e';
-import * as ui from './ui.js?v=20261129e';
+import { listar, criar, atualizar, excluir } from './api.js?v=20261201a';
+import * as ui from './ui.js?v=20261201a';
 
 const rotuloDe = (listas, de, id) => {
   if (!de || !id) return '—';

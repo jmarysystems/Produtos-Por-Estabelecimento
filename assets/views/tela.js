@@ -1,6 +1,6 @@
 // Produtos por estabelecimento: lojas, produtos vinculados e estoque.
-import { sb, listar, criar, atualizar, excluir } from '../api.js?v=20261129e';
-import * as ui from '../ui.js?v=20261129e';
+import { sb, listar, criar, atualizar, excluir } from '../api.js?v=20261201a';
+import * as ui from '../ui.js?v=20261201a';
 
 const TAMANHO = 100;
 
@@ -282,8 +282,23 @@ export async function render(raiz, ctx) {
           <input type="search" id="busca" autofocus placeholder="digite para procurar"></label>
         <div id="resultados" style="max-height:320px;overflow:auto;margin-top:8px"></div>
         <div class="sub" id="selecionado" style="margin-top:8px"></div>
-        <label class="campo" style="margin-top:10px"><span>Estoque inicial</span>
-          <input id="estoque" type="number" step="0.001" value="0"></label>
+        <div class="grade grade-2" style="margin-top:10px">
+          <label class="campo"><span>Estoque Atual</span>
+            <input id="estoque" type="number" step="0.001" value="0"></label>
+          <label class="campo"><span>Ano</span>
+            <input id="ano" type="number" step="1" min="2000" max="2100"
+                   value="${new Date().getFullYear()}"></label>
+          <label class="campo"><span>Mês</span>
+            <select id="mes">
+              ${['Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho', 'Julho',
+                 'Agosto', 'Setembro', 'Outubro', 'Novembro', 'Dezembro']
+                .map((nome, i) => `<option value="${i + 1}"${
+                  i + 1 === new Date().getMonth() + 1 ? ' selected' : ''}>${nome}</option>`)
+                .join('')}
+            </select></label>
+          <label class="campo"><span>Quantidade Vendida</span>
+            <input id="quantidade-vendida" type="number" step="0.001" value="0"></label>
+        </div>
         <div class="linha-acoes" style="margin-top:12px">
           <button type="button" class="botao-primario" id="ok" disabled>Adicionar</button>
           <button type="button" id="cancelar">Cancelar</button>
@@ -360,6 +375,9 @@ export async function render(raiz, ctx) {
           loja_id: atual.id,
           produto_id: escolhido.id,
           estoque: Number(corpo.querySelector('#estoque').value) || 0,
+          ano: Number(corpo.querySelector('#ano').value) || null,
+          mes: Number(corpo.querySelector('#mes').value) || null,
+          quantidade_vendida: Number(corpo.querySelector('#quantidade-vendida').value) || 0,
         });
         fechar();
         ui.toast('Produto adicionado ao estabelecimento.');
