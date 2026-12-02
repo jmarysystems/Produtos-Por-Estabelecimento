@@ -1,17 +1,19 @@
 // Estoque Atual e Quantidade Vendida por Mês por Estabelecimento.
-import { sb, sessao, meuPerfil, entrar, sair } from './api.js?v=20261201c';
-import { SISTEMA } from './config.js?v=20261201c';
-import * as ui from './ui.js?v=20261201c';
+import { sb, sessao, meuPerfil, entrar, sair } from './api.js?v=20261201d';
+import { SISTEMA } from './config.js?v=20261201d';
+import * as ui from './ui.js?v=20261201d';
 
 const app = document.getElementById('app');
 const MESES = ['Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho',
   'Julho', 'Agosto', 'Setembro', 'Outubro', 'Novembro', 'Dezembro'];
+const PAGINA = 100;
 
 let lojas = [];
 let lojaId = '';
 let ano = String(new Date().getFullYear());
 let busca = '';
-let linhas = [];
+let itens = [];
+let total = 0;
 let pedido = 0;
 
 const numero = (v) => (Number(v) || 0).toLocaleString('pt-BR', {
@@ -125,28 +127,16 @@ function desenharTela() {
   document.getElementById('imprimir').addEventListener('click', imprimir);
 }
 
-async function buscarTudo(consulta) {
-  const LOTE = 1000;
-  const MAX = 30000;
-  const acumulado = [];
-  let inicio = 0;
+function consulta() {
+  let q = sb.from('vw_estoque_vendas_mensais')
+    .select('*', { count: 'exact' })
+    .eq('loja_id', lojaId)
+    .eq('ano', Number(ano));
 
-  while (inicio < MAX) {
-    const { data, error } = await consulta().range(inicio, inicio + LOTE - 1);
-    if (error) throw new Error(error.message);
-    if (!data || !data.length) break;
-    acumulado.push(...data);
-    if (data.length < LOTE) break;
-    inicio += LOTE;
-  }
+  const t = busca.replace(/[%,()]/g, ' ').trim();
+  if (t) q = q.or(`sku.ilike.%${t}%,ean.ilike.%${t}%,descricao.ilike.%${t}%`);
 
-  return acumulado;
-}
-
-function filtroBusca(termo) {
-  const t = String(termo).replace(/[%,()]/g, ' ').trim();
-  if (!t) return null;
-  return `sku.ilike.%${t}%,ean.ilike.%${t}%,descricao.ilike.%${t}%`;
+  return q.order('sku', { ascending: true });
 }
 
 async function carregar() {
@@ -154,38 +144,17 @@ async function carregar() {
   if (!alvo) return;
 
   const meu = ++pedido;
+  itens = [];
+  total = 0;
   alvo.innerHTML = '<div class="carregando">Carregando…</div>';
 
   try {
-    const buscaFiltro = filtroBusca(busca);
-
-    // vendas mês a mês
-    const vendas = await buscarTudo(() => {
-      let q = sb.from('produto_vendas_mensais')
-        .select('quantidade, mes, produtos!inner(sku, ean, descricao, unidade)')
-        .eq('loja_id', lojaId)
-        .eq('ano', Number(ano));
-
-      if (buscaFiltro) q = q.or(buscaFiltro, { foreignTable: 'produtos' });
-      return q.order('sku', { ascending: true, foreignTable: 'produtos' });
-    });
-
+    const { data, error, count } = await consulta().range(0, PAGINA - 1);
+    if (error) throw new Error(error.message);
     if (meu !== pedido) return;
 
-    // estoque atual
-    const estoques = await buscarTudo(() => {
-      let q = sb.from('produto_por_estabelecimento')
-        .select('estoque, produtos!inner(sku, ean, descricao, unidade)')
-        .eq('loja_id', lojaId)
-        .gt('estoque', 0);
-
-      if (buscaFiltro) q = q.or(buscaFiltro, { foreignTable: 'produtos' });
-      return q.order('sku', { ascending: true, foreignTable: 'produtos' });
-    });
-
-    if (meu !== pedido) return;
-
-    linhas = { vendas, estoques };
+    itens = data || [];
+    total = count || itens.length;
     desenhar();
   } catch (erro) {
     if (meu !== pedido) return;
@@ -194,46 +163,46 @@ async function carregar() {
   }
 }
 
+async function carregarMais() {
+  const botao = document.getElementById('mais');
+  if (botao) { botao.disabled = true; botao.textContent = 'Carregando…'; }
+
+  const meu = pedido;
+
+  try {
+    const { data, error, count } = await consulta().range(itens.length, itens.length + PAGINA - 1);
+    if (error) throw new Error(error.message);
+    if (meu !== pedido) return;
+
+    itens = itens.concat(data || []);
+    if (count) total = count;
+    desenhar();
+  } catch (erro) {
+    ui.toast(erro.message, 'erro');
+    if (botao) { botao.disabled = false; botao.textContent = 'Carregar mais'; }
+  }
+}
+
 function desenhar() {
   const alvo = document.getElementById('alvo');
   const resumo = document.getElementById('resumo');
 
-  const mapa = new Map();
+  if (resumo) resumo.textContent = `${itens.length} de ${total} produto(s)`;
 
-  const pegar = (p) => {
-    if (!mapa.has(p.sku)) {
-      mapa.set(p.sku, {
-        sku: p.sku, ean: p.ean || '', descricao: p.descricao || '',
-        unidade: p.unidade || '', estoque: 0, meses: Array(12).fill(0), total: 0,
-      });
-    }
-    return mapa.get(p.sku);
-  };
-
-  for (const l of linhas.estoques || []) {
-    if (!l.produtos) continue;
-    pegar(l.produtos).estoque += Number(l.estoque) || 0;
-  }
-
-  for (const l of linhas.vendas || []) {
-    if (!l.produtos) continue;
-    const item = pegar(l.produtos);
-    const q = Number(l.quantidade) || 0;
-    if (l.mes >= 1 && l.mes <= 12) {
-      item.meses[l.mes - 1] += q;
-      item.total += q;
-    }
-  }
-
-  const lista = Array.from(mapa.values())
-    .sort((a, b) => String(a.sku).localeCompare(String(b.sku)));
-
-  if (resumo) resumo.textContent = `${ui.num ? ui.num(lista.length, 0) : lista.length} produto(s)`;
-
-  if (!lista.length) {
+  if (!itens.length) {
     alvo.innerHTML = ui.vazio('Nenhum produto encontrado para esta loja/ano.');
     return;
   }
+
+  const meses = (p) => MESES.map((_, i) => {
+    const chave = `mes_${String(i + 1).padStart(2, '0')}`;
+    return Number(p[chave]) || 0;
+  });
+
+  const soma = (indice) => itens.reduce((s, p) => s + meses(p)[indice], 0);
+  const somaEstoque = itens.reduce((s, p) => s + (Number(p.estoque) || 0), 0);
+  const somaTotal = itens.reduce((s, p) => s + (Number(p.total_ano) || 0), 0);
+  const restantes = total - itens.length;
 
   alvo.innerHTML = `
     <div class="tabela-rolagem">
@@ -250,27 +219,34 @@ function desenhar() {
           </tr>
         </thead>
         <tbody>
-          ${lista.map((p) => `<tr>
+          ${itens.map((p) => `<tr>
             <td class="mono">${ui.esc(p.sku)}</td>
             <td class="mono">${ui.esc(p.ean || '—')}</td>
             <td>${ui.esc(p.descricao)}</td>
             <td>${ui.esc(p.unidade || '—')}</td>
             <td class="num">${numero(p.estoque)}</td>
-            <td class="num">${numero(p.total / 365)}</td>
-            ${p.meses.map((q) => `<td class="num ${q ? '' : 'zero-mensal'}">${numero(q)}</td>`).join('')}
+            <td class="num">${numero((Number(p.total_ano) || 0) / 365)}</td>
+            ${meses(p).map((q) => `<td class="num ${q ? '' : 'zero-mensal'}">${numero(q)}</td>`).join('')}
           </tr>`).join('')}
         </tbody>
         <tfoot>
           <tr>
-            <td colspan="4">Totais</td>
-            <td class="num">${numero(lista.reduce((s, p) => s + p.estoque, 0))}</td>
-            <td class="num">${numero(lista.reduce((s, p) => s + p.total, 0) / 365)}</td>
-            ${MESES.map((_, i) => `<td class="num">${
-              numero(lista.reduce((s, p) => s + p.meses[i], 0))}</td>`).join('')}
+            <td colspan="4">TOTAL DESTA PÁGINA</td>
+            <td class="num">${numero(somaEstoque)}</td>
+            <td class="num">${numero(somaTotal / 365)}</td>
+            ${MESES.map((_, i) => `<td class="num">${numero(soma(i))}</td>`).join('')}
           </tr>
         </tfoot>
       </table>
-    </div>`;
+    </div>
+    ${restantes > 0 ? `
+      <div style="text-align:center;padding:14px 0">
+        <button type="button" class="botao-pequeno" id="mais">
+          Carregar mais (${itens.length} de ${total})</button>
+      </div>` : ''}`;
+
+  const mais = document.getElementById('mais');
+  if (mais) mais.addEventListener('click', carregarMais);
 }
 
 function imprimir() {
@@ -295,6 +271,7 @@ function imprimir() {
     </style></head><body>
     <h1>Estoque Atual e Quantidade Vendida por Mês</h1>
     <div class="sub">${ui.esc(loja ? loja.nome : '')} · Ano: ${ano}
+      · ${itens.length} de ${total} produtos
       · ${new Date().toLocaleDateString('pt-BR')}</div>
     ${tabela.outerHTML}
     <script>window.onload=function(){window.print()}<\/script>
