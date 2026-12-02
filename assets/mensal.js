@@ -1,7 +1,7 @@
 // Estoque Atual e Quantidade Vendida por Mês por Estabelecimento.
-import { sb, sessao, meuPerfil, entrar, sair } from './api.js?v=20261201b';
-import { SISTEMA } from './config.js?v=20261201b';
-import * as ui from './ui.js?v=20261201b';
+import { sb, sessao, meuPerfil, entrar, sair } from './api.js?v=20261201c';
+import { SISTEMA } from './config.js?v=20261201c';
+import * as ui from './ui.js?v=20261201c';
 
 const app = document.getElementById('app');
 const MESES = ['Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho',
@@ -12,10 +12,9 @@ let lojaId = '';
 let ano = String(new Date().getFullYear());
 let busca = '';
 let linhas = [];
-let carregando = false;
 let pedido = 0;
 
-const moeda = (v) => (Number(v) || 0).toLocaleString('pt-BR', {
+const numero = (v) => (Number(v) || 0).toLocaleString('pt-BR', {
   minimumFractionDigits: 3, maximumFractionDigits: 3,
 });
 
@@ -54,7 +53,7 @@ function telaLogin(mensagem = '') {
 function anos() {
   const atual = new Date().getFullYear();
   const lista = [];
-  for (let a = atual - 3; a <= atual + 1; a += 1) lista.push(a);
+  for (let a = atual - 2; a <= atual + 1; a += 1) lista.push(a);
   return lista;
 }
 
@@ -113,8 +112,7 @@ function desenharTela() {
   selLoja.addEventListener('change', () => { lojaId = selLoja.value; carregar(); });
 
   const selAno = document.getElementById('ano');
-  selAno.innerHTML = `<option value="">Todos</option>`
-    + anos().map((a) => `<option value="${a}">${a}</option>`).join('');
+  selAno.innerHTML = anos().map((a) => `<option value="${a}">${a}</option>`).join('');
   selAno.value = ano;
   selAno.addEventListener('change', () => { ano = selAno.value; carregar(); });
 
@@ -129,7 +127,7 @@ function desenharTela() {
 
 async function buscarTudo(consulta) {
   const LOTE = 1000;
-  const MAX = 20000;
+  const MAX = 30000;
   const acumulado = [];
   let inicio = 0;
 
@@ -145,42 +143,54 @@ async function buscarTudo(consulta) {
   return acumulado;
 }
 
+function filtroBusca(termo) {
+  const t = String(termo).replace(/[%,()]/g, ' ').trim();
+  if (!t) return null;
+  return `sku.ilike.%${t}%,ean.ilike.%${t}%,descricao.ilike.%${t}%`;
+}
+
 async function carregar() {
   const alvo = document.getElementById('alvo');
   if (!alvo) return;
 
   const meu = ++pedido;
-  carregando = true;
   alvo.innerHTML = '<div class="carregando">Carregando…</div>';
 
   try {
-    const consulta = () => {
-      let q = sb.from('produto_por_estabelecimento')
-        .select('estoque, ano, mes, quantidade_vendida, '
-          + 'produtos!inner(sku, ean, descricao, unidade)')
-        .eq('loja_id', lojaId);
+    const buscaFiltro = filtroBusca(busca);
 
-      if (ano) q = q.eq('ano', Number(ano));
-      if (busca) {
-        const t = busca.replace(/[%,()]/g, ' ').trim();
-        if (t) q = q.or(`sku.ilike.%${t}%,ean.ilike.%${t}%,descricao.ilike.%${t}%`,
-          { foreignTable: 'produtos' });
-      }
+    // vendas mês a mês
+    const vendas = await buscarTudo(() => {
+      let q = sb.from('produto_vendas_mensais')
+        .select('quantidade, mes, produtos!inner(sku, ean, descricao, unidade)')
+        .eq('loja_id', lojaId)
+        .eq('ano', Number(ano));
 
+      if (buscaFiltro) q = q.or(buscaFiltro, { foreignTable: 'produtos' });
       return q.order('sku', { ascending: true, foreignTable: 'produtos' });
-    };
+    });
 
-    const dados = await buscarTudo(consulta);
     if (meu !== pedido) return;
 
-    linhas = dados;
+    // estoque atual
+    const estoques = await buscarTudo(() => {
+      let q = sb.from('produto_por_estabelecimento')
+        .select('estoque, produtos!inner(sku, ean, descricao, unidade)')
+        .eq('loja_id', lojaId)
+        .gt('estoque', 0);
+
+      if (buscaFiltro) q = q.or(buscaFiltro, { foreignTable: 'produtos' });
+      return q.order('sku', { ascending: true, foreignTable: 'produtos' });
+    });
+
+    if (meu !== pedido) return;
+
+    linhas = { vendas, estoques };
     desenhar();
   } catch (erro) {
     if (meu !== pedido) return;
     alvo.innerHTML = `<div class="cartao"><h2>Não foi possível carregar</h2>
       <p class="sub">${ui.esc(erro.message)}</p></div>`;
-  } finally {
-    if (meu === pedido) carregando = false;
   }
 }
 
@@ -189,35 +199,41 @@ function desenhar() {
   const resumo = document.getElementById('resumo');
 
   const mapa = new Map();
-  for (const l of linhas) {
-    const p = l.produtos;
-    if (!p) continue;
-    const chave = p.sku;
-    if (!mapa.has(chave)) {
-      mapa.set(chave, {
+
+  const pegar = (p) => {
+    if (!mapa.has(p.sku)) {
+      mapa.set(p.sku, {
         sku: p.sku, ean: p.ean || '', descricao: p.descricao || '',
         unidade: p.unidade || '', estoque: 0, meses: Array(12).fill(0), total: 0,
       });
     }
-    const item = mapa.get(chave);
-    item.estoque += Number(l.estoque) || 0;
+    return mapa.get(p.sku);
+  };
+
+  for (const l of linhas.estoques || []) {
+    if (!l.produtos) continue;
+    pegar(l.produtos).estoque += Number(l.estoque) || 0;
+  }
+
+  for (const l of linhas.vendas || []) {
+    if (!l.produtos) continue;
+    const item = pegar(l.produtos);
+    const q = Number(l.quantidade) || 0;
     if (l.mes >= 1 && l.mes <= 12) {
-      const qtd = Number(l.quantidade_vendida) || 0;
-      item.meses[l.mes - 1] += qtd;
-      item.total += qtd;
+      item.meses[l.mes - 1] += q;
+      item.total += q;
     }
   }
 
-  const lista = Array.from(mapa.values());
+  const lista = Array.from(mapa.values())
+    .sort((a, b) => String(a.sku).localeCompare(String(b.sku)));
 
-  if (resumo) resumo.textContent = `${ui.num(lista.length, 0)} produto(s)`;
+  if (resumo) resumo.textContent = `${ui.num ? ui.num(lista.length, 0) : lista.length} produto(s)`;
 
   if (!lista.length) {
     alvo.innerHTML = ui.vazio('Nenhum produto encontrado para esta loja/ano.');
     return;
   }
-
-  const diasAno = ano ? 365 : 365;
 
   alvo.innerHTML = `
     <div class="tabela-rolagem">
@@ -239,18 +255,18 @@ function desenhar() {
             <td class="mono">${ui.esc(p.ean || '—')}</td>
             <td>${ui.esc(p.descricao)}</td>
             <td>${ui.esc(p.unidade || '—')}</td>
-            <td class="num">${moeda(p.estoque)}</td>
-            <td class="num">${moeda(p.total / diasAno)}</td>
-            ${p.meses.map((q) => `<td class="num ${q ? '' : 'zero-mensal'}">${moeda(q)}</td>`).join('')}
+            <td class="num">${numero(p.estoque)}</td>
+            <td class="num">${numero(p.total / 365)}</td>
+            ${p.meses.map((q) => `<td class="num ${q ? '' : 'zero-mensal'}">${numero(q)}</td>`).join('')}
           </tr>`).join('')}
         </tbody>
         <tfoot>
           <tr>
             <td colspan="4">Totais</td>
-            <td class="num">${moeda(lista.reduce((s, p) => s + p.estoque, 0))}</td>
-            <td class="num">${moeda(lista.reduce((s, p) => s + p.total, 0) / diasAno)}</td>
+            <td class="num">${numero(lista.reduce((s, p) => s + p.estoque, 0))}</td>
+            <td class="num">${numero(lista.reduce((s, p) => s + p.total, 0) / 365)}</td>
             ${MESES.map((_, i) => `<td class="num">${
-              moeda(lista.reduce((s, p) => s + p.meses[i], 0))}</td>`).join('')}
+              numero(lista.reduce((s, p) => s + p.meses[i], 0))}</td>`).join('')}
           </tr>
         </tfoot>
       </table>
@@ -278,7 +294,7 @@ function imprimir() {
       tfoot td{background:#e5e7eb;font-weight:700}
     </style></head><body>
     <h1>Estoque Atual e Quantidade Vendida por Mês</h1>
-    <div class="sub">${ui.esc(loja ? loja.nome : '')} · Ano: ${ano || 'Todos'}
+    <div class="sub">${ui.esc(loja ? loja.nome : '')} · Ano: ${ano}
       · ${new Date().toLocaleDateString('pt-BR')}</div>
     ${tabela.outerHTML}
     <script>window.onload=function(){window.print()}<\/script>
