@@ -1,6 +1,6 @@
 // Produtos por estabelecimento: lojas, produtos vinculados e estoque.
-import { sb, listar, criar, atualizar, excluir } from '../api.js?v=20261203a';
-import * as ui from '../ui.js?v=20261203a';
+import { sb, listar, criar, atualizar, excluir } from '../api.js?v=20261203b';
+import * as ui from '../ui.js?v=20261203b';
 
 const TAMANHO = 100;
 
@@ -278,13 +278,26 @@ export async function render(raiz, ctx) {
       titulo: 'Adicionar produto',
       largura: '720px',
       corpo: `
-        <label class="campo"><span>Pesquisar produto (SKU, EAN ou descrição)</span>
-          <input type="search" id="busca" autofocus placeholder="digite para procurar"></label>
-        <div id="resultados" style="max-height:320px;overflow:auto;margin-top:8px"></div>
-        <div class="sub" id="selecionado" style="margin-top:8px"></div>
-        <div class="grade grade-2" style="margin-top:10px">
-          <label class="campo"><span>Estoque Atual</span>
-            <input id="estoque" type="number" step="0.001" value="0"></label>
+        <div class="abas-modal" role="tablist">
+          <button type="button" class="aba-modal ativa" data-aba="basicos"
+            role="tab" aria-selected="true">Dados Básicos</button>
+          <button type="button" class="aba-modal" data-aba="anomes"
+            role="tab" aria-selected="false">Dados Por Ano e Mês</button>
+        </div>
+
+        <div class="painel-modal" id="painel-basicos">
+          <label class="campo"><span>Pesquisar produto (SKU, EAN ou descrição)</span>
+            <input type="search" id="busca" autofocus placeholder="digite para procurar"></label>
+          <div id="resultados" style="max-height:260px;overflow:auto;margin-top:8px"></div>
+          <div class="sub" id="selecionado" style="margin-top:8px"></div>
+          <div class="grade grade-2" style="margin-top:10px">
+            <label class="campo"><span>Estoque Atual</span>
+              <input id="estoque" type="number" step="0.001" value="0"></label>
+          </div>
+        </div>
+
+        <div class="painel-modal oculto" id="painel-anomes">
+          <div class="grade grade-2">
           <label class="campo"><span>Ano</span>
             <input id="ano" type="number" step="1" min="2000" max="2100"
                    value="${new Date().getFullYear()}"></label>
@@ -305,12 +318,30 @@ export async function render(raiz, ctx) {
           <label class="campo"><span>% Lucro</span>
             <input id="percentual-lucro" type="number" step="0.01" value="0"
                    readonly style="background:#f1f5f9;font-weight:600"></label>
+          </div>
         </div>
         <div class="linha-acoes" style="margin-top:12px">
           <button type="button" class="botao-primario" id="ok" disabled>Adicionar</button>
           <button type="button" id="cancelar">Cancelar</button>
         </div>`,
     });
+
+    for (const aba of corpo.querySelectorAll('.aba-modal')) {
+      aba.addEventListener('click', () => {
+        for (const b of corpo.querySelectorAll('.aba-modal')) {
+          const ativa = b === aba;
+          b.classList.toggle('ativa', ativa);
+          b.setAttribute('aria-selected', String(ativa));
+        }
+        corpo.querySelector('#painel-basicos')
+          .classList.toggle('oculto', aba.dataset.aba !== 'basicos');
+        corpo.querySelector('#painel-anomes')
+          .classList.toggle('oculto', aba.dataset.aba !== 'anomes');
+        if (aba.dataset.aba === 'basicos') {
+          corpo.querySelector('#busca')?.focus();
+        }
+      });
+    }
 
     const busca = corpo.querySelector('#busca');
     const resultados = corpo.querySelector('#resultados');
