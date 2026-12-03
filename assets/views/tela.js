@@ -1,6 +1,6 @@
 // Produtos por estabelecimento: lojas, produtos vinculados e estoque.
-import { sb, listar, criar, atualizar, excluir } from '../api.js?v=20261202a';
-import * as ui from '../ui.js?v=20261202a';
+import { sb, listar, criar, atualizar, excluir } from '../api.js?v=20261203a';
+import * as ui from '../ui.js?v=20261203a';
 
 const TAMANHO = 100;
 
@@ -298,6 +298,13 @@ export async function render(raiz, ctx) {
             </select></label>
           <label class="campo"><span>Quantidade Vendida</span>
             <input id="quantidade-vendida" type="number" step="0.001" value="0"></label>
+          <label class="campo"><span>Valor Venda (R$)</span>
+            <input id="valor-venda" type="number" step="0.01" value="0"></label>
+          <label class="campo"><span>Valor Lucro (R$)</span>
+            <input id="valor-lucro" type="number" step="0.01" value="0"></label>
+          <label class="campo"><span>% Lucro</span>
+            <input id="percentual-lucro" type="number" step="0.01" value="0"
+                   readonly style="background:#f1f5f9;font-weight:600"></label>
         </div>
         <div class="linha-acoes" style="margin-top:12px">
           <button type="button" class="botao-primario" id="ok" disabled>Adicionar</button>
@@ -310,6 +317,21 @@ export async function render(raiz, ctx) {
     const selecionado = corpo.querySelector('#selecionado');
     const botaoOk = corpo.querySelector('#ok');
     let temporizadorBusca = null;
+
+    const campoVenda = corpo.querySelector('#valor-venda');
+    const campoLucro = corpo.querySelector('#valor-lucro');
+    const campoPercentual = corpo.querySelector('#percentual-lucro');
+
+    const calcularPercentual = () => {
+      const venda = Number(campoVenda.value) || 0;
+      const lucro = Number(campoLucro.value) || 0;
+      campoPercentual.value = venda > 0
+        ? ((lucro / venda) * 100).toFixed(2)
+        : '0.00';
+    };
+
+    campoVenda.addEventListener('input', calcularPercentual);
+    campoLucro.addEventListener('input', calcularPercentual);
 
     async function procurar(t) {
       const texto = t.trim();
@@ -371,14 +393,49 @@ export async function render(raiz, ctx) {
       if (!escolhido) return ui.toast('Escolha um produto.', 'erro');
       botaoOk.disabled = true;
       try {
+        const anoInformado = Number(corpo.querySelector('#ano').value)
+          || new Date().getFullYear();
+        const mesInformado = Number(corpo.querySelector('#mes').value)
+          || (new Date().getMonth() + 1);
+        const quantidade = Number(corpo.querySelector('#quantidade-vendida').value) || 0;
+        const valorVenda = Number(campoVenda.value) || 0;
+        const valorLucro = Number(campoLucro.value) || 0;
+        const percentual = Number(campoPercentual.value) || 0;
+
         await criar('produto_por_estabelecimento', {
           loja_id: atual.id,
           produto_id: escolhido.id,
           estoque: Number(corpo.querySelector('#estoque').value) || 0,
-          ano: Number(corpo.querySelector('#ano').value) || null,
-          mes: Number(corpo.querySelector('#mes').value) || null,
-          quantidade_vendida: Number(corpo.querySelector('#quantidade-vendida').value) || 0,
+          ano: anoInformado,
+          mes: mesInformado,
+          quantidade_vendida: quantidade,
         });
+
+        // grava (ou atualiza) o mês na tabela de vendas mensais
+        const { data: existente } = await sb.from('produto_vendas_mensais')
+          .select('id')
+          .eq('loja_id', atual.id)
+          .eq('produto_id', escolhido.id)
+          .eq('ano', anoInformado)
+          .eq('mes', mesInformado)
+          .maybeSingle();
+
+        const registro = {
+          loja_id: atual.id,
+          produto_id: escolhido.id,
+          ano: anoInformado,
+          mes: mesInformado,
+          quantidade,
+          valor_venda: valorVenda,
+          valor_lucro: valorLucro,
+          percentual_lucro: percentual,
+        };
+
+        if (existente?.id) {
+          await atualizar('produto_vendas_mensais', existente.id, registro);
+        } else {
+          await criar('produto_vendas_mensais', registro);
+        }
         fechar();
         ui.toast('Produto adicionado ao estabelecimento.');
         await contarDaLoja(atual.id);
