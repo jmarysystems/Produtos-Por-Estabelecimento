@@ -1,6 +1,6 @@
 // Produtos por estabelecimento: lojas, produtos vinculados e estoque.
-import { sb, listar, criar, atualizar, excluir } from '../api.js?v=20261203c';
-import * as ui from '../ui.js?v=20261203c';
+import { sb, listar, criar, atualizar, excluir } from '../api.js?v=20261203d';
+import * as ui from '../ui.js?v=20261203d';
 
 const TAMANHO = 100;
 
@@ -293,6 +293,12 @@ export async function render(raiz, ctx) {
           <div class="grade grade-2" style="margin-top:10px">
             <label class="campo"><span>Estoque Atual</span>
               <input id="estoque" type="number" step="0.001" value="0"></label>
+            <label class="campo"><span>Venda Média Diária</span>
+              <input id="media-diaria" type="number" step="0.001" value="0"
+                     readonly style="background:#f1f5f9;font-weight:600"></label>
+            <label class="campo"><span>Venda Média Por Mês</span>
+              <input id="media-mensal" type="number" step="0.001" value="0"
+                     readonly style="background:#f1f5f9;font-weight:600"></label>
           </div>
         </div>
 
@@ -354,6 +360,32 @@ export async function render(raiz, ctx) {
     const selecionado = corpo.querySelector('#selecionado');
     const botaoOk = corpo.querySelector('#ok');
     let temporizadorBusca = null;
+
+    async function calcularMedias(produtoId) {
+      const campoDiaria = corpo.querySelector('#media-diaria');
+      const campoMensal = corpo.querySelector('#media-mensal');
+      if (!campoDiaria || !campoMensal) return;
+
+      try {
+        const { data } = await sb.from('produto_vendas_mensais')
+          .select('ano, mes, quantidade')
+          .eq('loja_id', atual.id)
+          .eq('produto_id', produtoId);
+
+        const linhas = data || [];
+        const meses = new Set(linhas.map((l) => `${l.ano}-${l.mes}`)).size;
+        const total = linhas.reduce((s, l) => s + (Number(l.quantidade) || 0), 0);
+
+        const mediaMensal = meses ? total / meses : 0;
+        const mediaDiaria = meses ? total / (meses * 30) : 0;
+
+        campoMensal.value = mediaMensal.toFixed(3);
+        campoDiaria.value = mediaDiaria.toFixed(3);
+      } catch (erro) {
+        campoMensal.value = '0.000';
+        campoDiaria.value = '0.000';
+      }
+    }
 
     const campoVenda = corpo.querySelector('#valor-venda');
     const campoLucro = corpo.querySelector('#valor-lucro');
@@ -418,6 +450,7 @@ export async function render(raiz, ctx) {
               ? `<strong>Selecionado:</strong> ${ui.esc(escolhido.sku)} — ${ui.esc(escolhido.descricao)}`
               : '';
             botaoOk.disabled = !escolhido;
+            if (escolhido) calcularMedias(escolhido.id);
           });
         }
       } catch (erro) {
