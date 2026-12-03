@@ -1,6 +1,6 @@
 // Produtos por estabelecimento: lojas, produtos vinculados e estoque.
-import { sb, listar, criar, atualizar, excluir } from '../api.js?v=20261203b';
-import * as ui from '../ui.js?v=20261203b';
+import { sb, listar, criar, atualizar, excluir } from '../api.js?v=20261203c';
+import * as ui from '../ui.js?v=20261203c';
 
 const TAMANHO = 100;
 
@@ -315,8 +315,14 @@ export async function render(raiz, ctx) {
             <input id="valor-venda" type="number" step="0.01" value="0"></label>
           <label class="campo"><span>Valor Lucro (R$)</span>
             <input id="valor-lucro" type="number" step="0.01" value="0"></label>
-          <label class="campo"><span>% Lucro</span>
+          <label class="campo"><span>Valor Custo (R$)</span>
+            <input id="valor-custo" type="number" step="0.01" value="0"
+                   readonly style="background:#f1f5f9;font-weight:600"></label>
+          <label class="campo"><span>% Margem</span>
             <input id="percentual-lucro" type="number" step="0.01" value="0"
+                   readonly style="background:#f1f5f9;font-weight:600"></label>
+          <label class="campo"><span>% Markup</span>
+            <input id="percentual-markup" type="number" step="0.01" value="0"
                    readonly style="background:#f1f5f9;font-weight:600"></label>
           </div>
         </div>
@@ -352,12 +358,20 @@ export async function render(raiz, ctx) {
     const campoVenda = corpo.querySelector('#valor-venda');
     const campoLucro = corpo.querySelector('#valor-lucro');
     const campoPercentual = corpo.querySelector('#percentual-lucro');
+    const campoCusto = corpo.querySelector('#valor-custo');
+    const campoMarkup = corpo.querySelector('#percentual-markup');
 
     const calcularPercentual = () => {
       const venda = Number(campoVenda.value) || 0;
       const lucro = Number(campoLucro.value) || 0;
+      const custo = venda - lucro;
+
+      campoCusto.value = custo.toFixed(2);
       campoPercentual.value = venda > 0
         ? ((lucro / venda) * 100).toFixed(2)
+        : '0.00';
+      campoMarkup.value = custo > 0
+        ? ((lucro / custo) * 100).toFixed(2)
         : '0.00';
     };
 
