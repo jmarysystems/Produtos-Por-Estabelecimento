@@ -1,6 +1,6 @@
 // Produtos por estabelecimento: lojas, produtos vinculados e estoque.
-import { sb, listar, criar, atualizar, excluir } from '../api.js?v=20261203d';
-import * as ui from '../ui.js?v=20261203d';
+import { sb, listar, criar, atualizar, excluir } from '../api.js?v=20261203e';
+import * as ui from '../ui.js?v=20261203e';
 
 const TAMANHO = 100;
 
@@ -167,7 +167,7 @@ export async function render(raiz, ctx) {
               <td>${ui.esc(p.unidade || '—')}</td>
               <td class="num">${ui.num(v.estoque, 3)}</td>
               <td class="acoes">${podeEditar ? `
-                <button type="button" class="botao-pequeno" data-estoque="${ui.esc(v.id)}">Estoque</button>
+                <button type="button" class="botao-pequeno" data-estoque="${ui.esc(v.id)}">Editar</button>
                 <button type="button" class="botao-pequeno botao-perigo" data-remover="${ui.esc(v.id)}">Remover</button>`
                 : ''}</td>
             </tr>`;
@@ -189,27 +189,164 @@ export async function render(raiz, ctx) {
         if (!vinculo) return;
         const p = vinculo.produtos || {};
 
+        const anoAtual = new Date().getFullYear();
+        const mesAtual = new Date().getMonth() + 1;
+
         const { fechar, corpo } = ui.modal({
-          titulo: `Estoque — ${p.sku || ''} ${p.descricao || ''}`.trim(),
-          largura: '480px',
+          titulo: `Editar — ${p.sku || ''} ${p.descricao || ''}`.trim(),
+          largura: '720px',
           corpo: `
-            <label class="campo"><span>Quantidade em estoque</span>
-              <input id="estoque" type="number" step="0.001"
-                     value="${vinculo.estoque ?? 0}" autofocus></label>
+            <div class="abas-modal" role="tablist">
+              <button type="button" class="aba-modal ativa" data-aba="basicos"
+                role="tab" aria-selected="true">Dados Básicos</button>
+              <button type="button" class="aba-modal" data-aba="anomes"
+                role="tab" aria-selected="false">Dados Por Ano e Mês</button>
+            </div>
+
+            <div class="painel-modal" id="painel-basicos">
+              <div class="grade grade-2">
+                <label class="campo"><span>Estoque Atual</span>
+                  <input id="estoque" type="number" step="0.001"
+                         value="${vinculo.estoque ?? 0}" autofocus></label>
+              </div>
+            </div>
+
+            <div class="painel-modal oculto" id="painel-anomes">
+              <div class="grade grade-2">
+                <label class="campo"><span>Ano</span>
+                  <input id="ano" type="number" step="1" min="2000" max="2100"
+                         value="${anoAtual}"></label>
+                <label class="campo"><span>Mês</span>
+                  <select id="mes">
+                    ${['Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho',
+                       'Julho', 'Agosto', 'Setembro', 'Outubro', 'Novembro', 'Dezembro']
+                      .map((nome, i) => `<option value="${i + 1}"${
+                        i + 1 === mesAtual ? ' selected' : ''}>${nome}</option>`)
+                      .join('')}
+                  </select></label>
+                <label class="campo"><span>Quantidade Vendida</span>
+                  <input id="quantidade-vendida" type="number" step="0.001" value="0"></label>
+                <label class="campo"><span>Valor Venda (R$)</span>
+                  <input id="valor-venda" type="number" step="0.01" value="0"></label>
+                <label class="campo"><span>Valor Lucro (R$)</span>
+                  <input id="valor-lucro" type="number" step="0.01" value="0"></label>
+                <label class="campo"><span>Valor Custo (R$)</span>
+                  <input id="valor-custo" type="number" step="0.01" value="0"
+                         readonly style="background:#f1f5f9;font-weight:600"></label>
+                <label class="campo"><span>% Margem</span>
+                  <input id="percentual-lucro" type="number" step="0.01" value="0"
+                         readonly style="background:#f1f5f9;font-weight:600"></label>
+                <label class="campo"><span>% Markup</span>
+                  <input id="percentual-markup" type="number" step="0.01" value="0"
+                         readonly style="background:#f1f5f9;font-weight:600"></label>
+              </div>
+            </div>
+
             <div class="linha-acoes" style="margin-top:12px">
               <button type="button" class="botao-primario" id="salvar">Salvar</button>
               <button type="button" id="cancelar">Cancelar</button>
             </div>`,
         });
 
+        // abas
+        for (const aba of corpo.querySelectorAll('.aba-modal')) {
+          aba.addEventListener('click', () => {
+            for (const b2 of corpo.querySelectorAll('.aba-modal')) {
+              const ativa = b2 === aba;
+              b2.classList.toggle('ativa', ativa);
+              b2.setAttribute('aria-selected', String(ativa));
+            }
+            corpo.querySelector('#painel-basicos')
+              .classList.toggle('oculto', aba.dataset.aba !== 'basicos');
+            corpo.querySelector('#painel-anomes')
+              .classList.toggle('oculto', aba.dataset.aba !== 'anomes');
+          });
+        }
+
+        const campoVenda = corpo.querySelector('#valor-venda');
+        const campoLucro = corpo.querySelector('#valor-lucro');
+        const campoCusto = corpo.querySelector('#valor-custo');
+        const campoMargem = corpo.querySelector('#percentual-lucro');
+        const campoMarkup = corpo.querySelector('#percentual-markup');
+
+        const recalcular = () => {
+          const venda = Number(campoVenda.value) || 0;
+          const lucro = Number(campoLucro.value) || 0;
+          const custo = venda - lucro;
+          campoCusto.value = custo.toFixed(2);
+          campoMargem.value = venda > 0 ? ((lucro / venda) * 100).toFixed(2) : '0.00';
+          campoMarkup.value = custo > 0 ? ((lucro / custo) * 100).toFixed(2) : '0.00';
+        };
+
+        campoVenda.addEventListener('input', recalcular);
+        campoLucro.addEventListener('input', recalcular);
+
+        // carrega o mês atual, se existir
+        const carregarMes = async () => {
+          const ano = Number(corpo.querySelector('#ano').value) || anoAtual;
+          const mes = Number(corpo.querySelector('#mes').value) || mesAtual;
+
+          const { data } = await sb.from('produto_vendas_mensais')
+            .select('quantidade, valor_venda, valor_lucro')
+            .eq('loja_id', atual.id)
+            .eq('produto_id', vinculo.produto_id)
+            .eq('ano', ano)
+            .eq('mes', mes)
+            .maybeSingle();
+
+          corpo.querySelector('#quantidade-vendida').value = data?.quantidade ?? 0;
+          campoVenda.value = data?.valor_venda ?? 0;
+          campoLucro.value = data?.valor_lucro ?? 0;
+          recalcular();
+        };
+
+        corpo.querySelector('#ano').addEventListener('change', carregarMes);
+        corpo.querySelector('#mes').addEventListener('change', carregarMes);
+        carregarMes();
+
         corpo.querySelector('#cancelar').addEventListener('click', fechar);
         corpo.querySelector('#salvar').addEventListener('click', async () => {
-          const valor = Number(corpo.querySelector('#estoque').value) || 0;
+          const estoque = Number(corpo.querySelector('#estoque').value) || 0;
+          const ano = Number(corpo.querySelector('#ano').value) || anoAtual;
+          const mes = Number(corpo.querySelector('#mes').value) || mesAtual;
+          const quantidade = Number(corpo.querySelector('#quantidade-vendida').value) || 0;
+          const vendaValor = Number(campoVenda.value) || 0;
+          const lucroValor = Number(campoLucro.value) || 0;
+          const margem = Number(campoMargem.value) || 0;
+
           try {
             await atualizar('produto_por_estabelecimento', vinculo.id, {
-              estoque: valor, atualizado_em: new Date().toISOString(),
+              estoque, ano, mes,
+              quantidade_vendida: quantidade,
+              atualizado_em: new Date().toISOString(),
             });
-            ui.toast('Estoque atualizado.');
+
+            const { data: existente } = await sb.from('produto_vendas_mensais')
+              .select('id')
+              .eq('loja_id', atual.id)
+              .eq('produto_id', vinculo.produto_id)
+              .eq('ano', ano)
+              .eq('mes', mes)
+              .maybeSingle();
+
+            const registro = {
+              loja_id: atual.id,
+              produto_id: vinculo.produto_id,
+              ano,
+              mes,
+              quantidade,
+              valor_venda: vendaValor,
+              valor_lucro: lucroValor,
+              percentual_lucro: margem,
+            };
+
+            if (existente?.id) {
+              await atualizar('produto_vendas_mensais', existente.id, registro);
+            } else {
+              await criar('produto_vendas_mensais', registro);
+            }
+
+            ui.toast('Registro atualizado.');
             fechar();
             ctx.recarregar();
           } catch (erro) { ui.toast(erro.message, 'erro'); }
