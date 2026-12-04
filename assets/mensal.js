@@ -1,7 +1,7 @@
 // Estoque Atual e Quantidade Vendida por Mês por Estabelecimento.
-import { sb, sessao, meuPerfil, entrar, sair } from './api.js?v=20261204d';
-import { SISTEMA } from './config.js?v=20261204d';
-import * as ui from './ui.js?v=20261204d';
+import { sb, sessao, meuPerfil, entrar, sair } from './api.js?v=20261204e';
+import { SISTEMA } from './config.js?v=20261204e';
+import * as ui from './ui.js?v=20261204e';
 
 const app = document.getElementById('app');
 const MESES = ['Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho',
@@ -13,6 +13,9 @@ let lojaId = '';
 let ano = String(new Date().getFullYear());
 let busca = '';
 let situacao = 'ativos';
+let categoriaFiltro = '';
+let subcategoriaFiltro = '';
+let familiaFiltro = '';
 let itens = [];
 let total = 0;
 let pedido = 0;
@@ -83,6 +86,8 @@ function desenharTela() {
           <div class="abas-filtro" role="tablist">
             <button type="button" class="aba-filtro ativa" data-aba="basicos"
               role="tab" aria-selected="true">Dados Básicos</button>
+            <button type="button" class="aba-filtro" data-aba="categorias"
+              role="tab" aria-selected="false">Categorias</button>
             <button type="button" class="aba-filtro" data-aba="analise"
               role="tab" aria-selected="false">Análise</button>
           </div>
@@ -100,6 +105,22 @@ function desenharTela() {
               </select></label>
             <label class="campo"><span>Filtrar</span>
               <input type="search" id="busca" placeholder="SKU, EAN ou descrição"></label>
+          </div>
+
+          <div class="grade grade-3 painel-filtro oculto" id="aba-categorias"
+            style="max-width:1400px">
+            <label class="campo"><span>Categoria</span>
+              <select id="filtro-categoria">
+                <option value="">Todas</option>
+              </select></label>
+            <label class="campo"><span>Subcategoria</span>
+              <select id="filtro-subcategoria">
+                <option value="">Todas</option>
+              </select></label>
+            <label class="campo"><span>Família</span>
+              <input type="search" id="filtro-familia" list="lista-familias"
+                     placeholder="digite ou escolha">
+              <datalist id="lista-familias"></datalist></label>
           </div>
 
           <div class="painel-filtro oculto" id="aba-analise">
@@ -140,6 +161,8 @@ function desenharTela() {
         .classList.toggle('oculto', aba.dataset.aba !== 'basicos');
       app.querySelector('#aba-analise')
         .classList.toggle('oculto', aba.dataset.aba !== 'analise');
+      app.querySelector('#aba-categorias')
+        .classList.toggle('oculto', aba.dataset.aba !== 'categorias');
     });
   }
 
@@ -172,6 +195,51 @@ function desenharTela() {
     temporizador = setTimeout(() => { busca = ev.target.value.trim(); carregar(); }, 350);
   });
 
+  const selCategoria = document.getElementById('filtro-categoria');
+  const selSubcategoria = document.getElementById('filtro-subcategoria');
+  const campoFamilia = document.getElementById('filtro-familia');
+  const listaFamilias = document.getElementById('lista-familias');
+
+  selCategoria.addEventListener('change', () => {
+    categoriaFiltro = selCategoria.value;
+    carregar();
+  });
+  selSubcategoria.addEventListener('change', () => {
+    subcategoriaFiltro = selSubcategoria.value;
+    carregar();
+  });
+
+  let temporizadorFamilia = null;
+  campoFamilia.addEventListener('input', () => {
+    clearTimeout(temporizadorFamilia);
+    temporizadorFamilia = setTimeout(() => {
+      familiaFiltro = campoFamilia.value.trim();
+      carregar();
+    }, 350);
+  });
+
+  carregarOpcoesCategorias();
+
+  async function carregarOpcoesCategorias() {
+    const { data: categorias } = await sb.from('arm_categorias')
+      .select('descricao').order('descricao');
+    const { data: subcategorias } = await sb.from('arm_subcategorias')
+      .select('descricao').order('descricao');
+    const { data: familias } = await sb.from('arm_familias')
+      .select('descricao').order('descricao').limit(6000);
+
+    selCategoria.insertAdjacentHTML('beforeend',
+      (categorias || []).map((c) =>
+        `<option value="${ui.esc(c.descricao)}">${ui.esc(c.descricao)}</option>`).join(''));
+
+    selSubcategoria.insertAdjacentHTML('beforeend',
+      [...new Set((subcategorias || []).map((s) => s.descricao))]
+        .map((nome) => `<option value="${ui.esc(nome)}">${ui.esc(nome)}</option>`).join(''));
+
+    listaFamilias.innerHTML = [...new Set((familias || []).map((f) => f.descricao))]
+      .map((nome) => `<option value="${ui.esc(nome)}"></option>`).join('');
+  }
+
   document.getElementById('imprimir').addEventListener('click', imprimir);
   document.getElementById('rupturas').addEventListener('click',
     () => gerarRupturas(false));
@@ -192,6 +260,10 @@ function consulta() {
     .eq('ano', Number(ano));
 
   q = filtroAtivo(q);
+
+  if (categoriaFiltro) q = q.eq('categoria', categoriaFiltro);
+  if (subcategoriaFiltro) q = q.eq('subcategoria', subcategoriaFiltro);
+  if (familiaFiltro) q = q.ilike('familia', `%${familiaFiltro}%`);
 
   const t = busca.replace(/[%,()]/g, ' ').trim();
   if (t) q = q.or(`sku.ilike.%${t}%,ean.ilike.%${t}%,descricao.ilike.%${t}%`);
