@@ -1,7 +1,7 @@
 // Estoque Atual e Quantidade Vendida por Mês por Estabelecimento.
-import { sb, sessao, meuPerfil, entrar, sair } from './api.js?v=20261204g';
-import { SISTEMA } from './config.js?v=20261204g';
-import * as ui from './ui.js?v=20261204g';
+import { sb, sessao, meuPerfil, entrar, sair } from './api.js?v=20261204h';
+import { SISTEMA } from './config.js?v=20261204h';
+import * as ui from './ui.js?v=20261204h';
 
 const app = document.getElementById('app');
 const MESES = ['Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho',

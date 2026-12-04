@@ -58,7 +58,6 @@ D.forEach((r,i)=>{
   `<td><input class="v" inputmode="decimal" aria-label="Custo médio ${r.cod}" data-k="custo" data-i="${i}" value="${custoInicial === null ? '' : mf(custoInicial)}"></td>`+
   `<td class="num club" id="c${i}">-</td><td class="num" id="m${i}">-</td><td class="num" id="k${i}">-</td>`;
   tb.appendChild(tr);
-  calc(i);
 });
 function calc(i){
   const r=D[i];
@@ -68,6 +67,7 @@ function calc(i){
   }else{r.club=r.marg=r.mk=null;c(i).textContent=m(i).textContent=k(i).textContent="-"}
 }
 const c=i=>document.getElementById("c"+i),m=i=>document.getElementById("m"+i),k=i=>document.getElementById("k"+i);
+for(let i=0;i<D.length;i++)calc(i);
 tb.addEventListener("input",e=>{const t=e.target;if(!t.dataset.k)return;const i=+t.dataset.i;D[i][t.dataset.k]=pv(t.value);calc(i)});
 for(let j=0;j<4;j++)document.getElementById("f"+j).textContent=nf(D.reduce((a,r)=>a+r.est[j],0),3);
 document.getElementById("f4").textContent=nf(D.reduce((a,r)=>a+r.est.reduce((x,y)=>x+y,0),0),3);
