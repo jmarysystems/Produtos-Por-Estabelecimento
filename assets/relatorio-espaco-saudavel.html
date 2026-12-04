@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html lang="pt-BR"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Espaço Saudável - maiores estoques x menores vendas</title>
+<style>
+:root{--bg:#f6f7f5;--card:#fff;--ink:#1d2a24;--mut:#66736c;--line:#dde3df;--acc:#1f6b4f;--accbg:#e4f1ea;--warn:#fff7dc}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.45 "Segoe UI",system-ui,Arial,sans-serif}
+header{padding:24px 28px 8px}
+h1{margin:0 0 4px;font-size:22px;font-weight:650}
+.sub{color:var(--mut);margin:0}
+.bar{display:flex;flex-wrap:wrap;gap:10px;align-items:center;padding:12px 28px}
+button{background:var(--acc);color:#fff;border:0;border-radius:6px;padding:9px 16px;font:inherit;font-weight:600;cursor:pointer}
+button:hover{background:#17563f}button:focus-visible,input:focus-visible{outline:3px solid #8cc9ae;outline-offset:1px}
+.note{margin:0 28px 12px;padding:10px 14px;background:var(--warn);border:1px solid #ecdca0;border-radius:6px;color:#5b4a10;max-width:980px}
+.wrap{margin:0 28px 28px;background:var(--card);border:1px solid var(--line);border-radius:8px;overflow-x:auto}
+table{border-collapse:collapse;width:100%;min-width:1180px}
+th,td{padding:8px 10px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap}
+th{background:var(--accbg);color:#144632;font-weight:650;position:sticky;top:0;font-size:13px}
+td.l,th.l{text-align:left}
+td.d{white-space:normal;min-width:240px}
+tbody tr:hover{background:#f2f7f4}
+.num{font-variant-numeric:tabular-nums}
+input.v{width:92px;padding:5px 7px;border:1px solid var(--line);border-radius:5px;text-align:right;font:inherit}
+.club{font-weight:650;color:var(--acc)}
+tfoot td{font-weight:650;background:#fafbfa}
+.neg{color:#b3261e}
+</style></head><body>
+<header>
+<h1>Espaço Saudável: maiores estoques e menores vendas</h1>
+<p class="sub">30 produtos com estoque positivo nas 4 lojas · vendas de 01/01 a 03/12/2026 · gerado em 04/12/2026</p>
+</header>
+<div class="bar"><button id="exp" type="button">Exportar para CSV</button></div>
+<p class="note">Os PDFs enviados não trazem <b>venda média</b> nem <b>custo médio</b>. Digite esses valores nas colunas em branco: o Club Claeck VIP (custo + 20%), a margem e o markup são calculados na hora e saem no CSV.</p>
+<div class="wrap"><table id="t">
+<thead><tr>
+<th class="l">EAN</th><th>Código</th><th class="l">Descrição</th>
+<th>QTD Loja 01</th><th>QTD Loja 02</th><th>QTD Loja 03</th><th>QTD Loja 04</th><th>Estoque total</th><th>Vendido 2026</th>
+<th>Venda média (R$)</th><th>Custo médio (R$)</th><th>Club Claeck VIP (R$)</th><th>Margem (%)</th><th>Markup (%)</th>
+</tr></thead><tbody></tbody>
+<tfoot><tr><td class="l" colspan="3">Total</td><td class="num" id="f0"></td><td class="num" id="f1"></td><td class="num" id="f2"></td><td class="num" id="f3"></td><td class="num" id="f4"></td><td class="num" id="f5"></td><td colspan="5"></td></tr></tfoot>
+</table></div>
+<script>
+const D=[];
+const nf=(v,d=0)=>v.toLocaleString("pt-BR",{minimumFractionDigits:0,maximumFractionDigits:d});
+const mf=v=>v.toLocaleString("pt-BR",{minimumFractionDigits:2,maximumFractionDigits:2});
+const pv=s=>{s=String(s).trim().replace(/\./g,"").replace(",",".");const n=parseFloat(s);return isNaN(n)?null:n};
+const tb=document.querySelector("#t tbody");
+D.forEach((r,i)=>{
+  const vendaInicial = (r.venda === undefined ? null : r.venda);
+  const custoInicial = (r.custo === undefined ? null : r.custo);
+  r.venda = vendaInicial; r.custo = custoInicial;
+  const tr=document.createElement("tr");
+  tr.innerHTML=`<td class="l num">${r.ean}</td><td class="num">${r.cod}</td><td class="l d">${r.desc}</td>`+
+  r.est.map(e=>`<td class="num">${nf(e,3)}</td>`).join("")+
+  `<td class="num">${nf(r.est.reduce((a,b)=>a+b,0),3)}</td><td class="num">${nf(r.vt,3)}</td>`+
+  `<td><input class="v" inputmode="decimal" aria-label="Venda média ${r.cod}" data-k="venda" data-i="${i}" value="${vendaInicial === null ? '' : mf(vendaInicial)}"></td>`+
+  `<td><input class="v" inputmode="decimal" aria-label="Custo médio ${r.cod}" data-k="custo" data-i="${i}" value="${custoInicial === null ? '' : mf(custoInicial)}"></td>`+
+  `<td class="num club" id="c${i}">-</td><td class="num" id="m${i}">-</td><td class="num" id="k${i}">-</td>`;
+  tb.appendChild(tr);
+  calc(i);
+});
+function calc(i){
+  const r=D[i];
+  if(r.custo!==null&&r.custo>0){
+    r.club=r.custo*1.2;r.marg=(r.club-r.custo)/r.club*100;r.mk=(r.club-r.custo)/r.custo*100;
+    c(i).textContent=mf(r.club);m(i).textContent=mf(r.marg);k(i).textContent=mf(r.mk);
+  }else{r.club=r.marg=r.mk=null;c(i).textContent=m(i).textContent=k(i).textContent="-"}
+}
+const c=i=>document.getElementById("c"+i),m=i=>document.getElementById("m"+i),k=i=>document.getElementById("k"+i);
+tb.addEventListener("input",e=>{const t=e.target;if(!t.dataset.k)return;const i=+t.dataset.i;D[i][t.dataset.k]=pv(t.value);calc(i)});
+for(let j=0;j<4;j++)document.getElementById("f"+j).textContent=nf(D.reduce((a,r)=>a+r.est[j],0),3);
+document.getElementById("f4").textContent=nf(D.reduce((a,r)=>a+r.est.reduce((x,y)=>x+y,0),0),3);
+document.getElementById("f5").textContent=nf(D.reduce((a,r)=>a+r.vt,0),3);
+document.getElementById("exp").addEventListener("click",()=>{
+  const q=v=>`"${String(v).replace(/"/g,'""')}"`;
+  const n=v=>v===null||v===undefined?"":String(v.toFixed?+v.toFixed(3):v).replace(".",",");
+  const h=["EAN","Código","Descrição","QTD LOJA 01","QTD LOJA 02","QTD LOJA 03","QTD LOJA 04","Estoque total","Vendido 2026","Venda média","Custo médio","Club Claeck VIP","Margem %","Markup %"];
+  const rows=D.map(r=>[q(r.ean),r.cod,q(r.desc),...r.est.map(n),n(r.est.reduce((a,b)=>a+b,0)),n(r.vt),n(r.venda),n(r.custo),r.club===null||r.club===undefined?"":n(+r.club.toFixed(2)),r.marg===null||r.marg===undefined?"":n(+r.marg.toFixed(2)),r.mk===null||r.mk===undefined?"":n(+r.mk.toFixed(2))].join(";"));
+  const blob=new Blob(["\ufeff"+[h.join(";"),...rows].join("\r\n")],{type:"text/csv;charset=utf-8"});
+  const a=document.createElement("a");a.href=URL.createObjectURL(blob);a.download="espaco_saudavel_estoque_x_vendas.csv";document.body.appendChild(a);a.click();a.remove();
+});
+</script></body></html>
