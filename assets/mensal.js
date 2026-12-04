@@ -1,7 +1,7 @@
 // Estoque Atual e Quantidade Vendida por Mês por Estabelecimento.
-import { sb, sessao, meuPerfil, entrar, sair } from './api.js?v=20261204f';
-import { SISTEMA } from './config.js?v=20261204f';
-import * as ui from './ui.js?v=20261204f';
+import { sb, sessao, meuPerfil, entrar, sair } from './api.js?v=20261204g';
+import { SISTEMA } from './config.js?v=20261204g';
+import * as ui from './ui.js?v=20261204g';
 
 const app = document.getElementById('app');
 const MESES = ['Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho',
@@ -763,14 +763,11 @@ async function gerarEspacoSaudavel() {
     const CATEGORIA = 'ESPACO SAUDAVEL';
 
     // 1) produtos da categoria nas 4 lojas
-    const linhas = await (async () => {
-      let q = sb.from('produto_estoque_vendas_mensais')
-        .select('sku, ean, descricao, unidade, loja_id, estoque, total_ano, produtos!inner(ativo)')
-        .eq('ano', anoRef)
-        .eq('categoria', CATEGORIA);
-      if (situacao === 'ativos') q = q.eq('produtos.ativo', true);
-      return paginar(() => q.order('sku', { ascending: true }));
-    })();
+    const linhas = await paginar(() => sb.from('produto_estoque_vendas_mensais')
+      .select('sku, ean, descricao, unidade, loja_id, estoque, total_ano')
+      .eq('ano', anoRef)
+      .eq('categoria', CATEGORIA)
+      .order('sku', { ascending: true }));
 
     const mapa = new Map();
     for (const l of linhas) {
@@ -796,8 +793,8 @@ async function gerarEspacoSaudavel() {
     elegiveis.sort((a, b) => {
       const totalA = a.est.reduce((s, v) => s + v, 0);
       const totalB = b.est.reduce((s, v) => s + v, 0);
-      if (totalB !== totalA) return totalB - totalA;   // mais estoque primeiro
-      return a.vt - b.vt;                              // menos vendido primeiro
+      if (a.vt !== b.vt) return a.vt - b.vt;   // menos vendido primeiro
+      return totalB - totalA;                  // empate: mais estoque primeiro
     });
 
     const escolhidos = elegiveis.slice(0, 30);
