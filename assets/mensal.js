@@ -1,7 +1,7 @@
 // Estoque Atual e Quantidade Vendida por Mês por Estabelecimento.
-import { sb, sessao, meuPerfil, entrar, sair } from './api.js?v=20261203f';
-import { SISTEMA } from './config.js?v=20261203f';
-import * as ui from './ui.js?v=20261203f';
+import { sb, sessao, meuPerfil, entrar, sair } from './api.js?v=20261204a';
+import { SISTEMA } from './config.js?v=20261204a';
+import * as ui from './ui.js?v=20261204a';
 
 const app = document.getElementById('app');
 const MESES = ['Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho',
@@ -104,6 +104,8 @@ function desenharTela() {
               <button type="button" class="botao-pequeno" id="imprimir">Imprimir</button>
               <button type="button" class="botao-pequeno" id="rupturas">
                 Análise de Ruptura e Transferência(Ativos)</button>
+              <button type="button" class="botao-pequeno" id="rupturas-curva-a">
+                Análise de Ruptura e Transferência(Ativos) - Curva A</button>
             </div>
           </div>
           <div id="alvo"><div class="carregando">Carregando…</div></div>
@@ -141,7 +143,10 @@ function desenharTela() {
   });
 
   document.getElementById('imprimir').addEventListener('click', imprimir);
-  document.getElementById('rupturas').addEventListener('click', gerarRupturas);
+  document.getElementById('rupturas').addEventListener('click',
+    () => gerarRupturas(false));
+  document.getElementById('rupturas-curva-a').addEventListener('click',
+    () => gerarRupturas(true));
 }
 
 function filtroAtivo(consulta) {
@@ -332,8 +337,82 @@ const refDe = (mes) => {
   return Math.max(d3, d6);
 };
 
-async function gerarRupturas() {
-  const botao = document.getElementById('rupturas');
+
+// -------------------------------------- publicação no repositório temporário
+const REPO_TEMP = 'jmarysystems/temporario';
+const URL_TEMP = 'https://www.jmarysystems.com.br/temporario';
+
+function base64UTF8(texto) {
+  const bytes = new TextEncoder().encode(texto);
+  let binario = '';
+  const bloco = 8192;
+  for (let i = 0; i < bytes.length; i += bloco) {
+    binario += String.fromCharCode.apply(null, bytes.subarray(i, i + bloco));
+  }
+  return btoa(binario);
+}
+
+function carimboData() {
+  const agora = new Date();
+  const dois = (n) => String(n).padStart(2, '0');
+  return `${agora.getFullYear()}${dois(agora.getMonth() + 1)}${dois(agora.getDate())}`
+    + `-${dois(agora.getHours())}${dois(agora.getMinutes())}${dois(agora.getSeconds())}`;
+}
+
+async function obterTokenPublicacao() {
+  const { data, error } = await sb.from('config_publicacao')
+    .select('github_token').eq('id', 1).maybeSingle();
+
+  if (!error && data && data.github_token) return data.github_token;
+  throw new Error('Token de publicação não configurado.');
+}
+
+async function publicarTemporario(html, prefixo) {
+  const token = await obterTokenPublicacao();
+  const nome = `${prefixo}-${carimboData()}.html`;
+
+  const resposta = await fetch(
+    `https://api.github.com/repos/${REPO_TEMP}/contents/${nome}`, {
+      method: 'PUT',
+      headers: {
+        Authorization: `Bearer ${token}`,
+        Accept: 'application/vnd.github+json',
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        message: `Relatório ${nome}`,
+        content: base64UTF8(html),
+      }),
+    });
+
+  if (!resposta.ok) {
+    const erro = await resposta.json().catch(() => ({}));
+    throw new Error(erro.message || `GitHub ${resposta.status}`);
+  }
+
+  return `${URL_TEMP}/${nome}`;
+}
+
+async function esperarPublicacao(url) {
+  const limite = Date.now() + 180000;
+
+  while (Date.now() < limite) {
+    try {
+      // eslint-disable-next-line no-await-in-loop
+      const resposta = await fetch(`${url}?v=${Date.now()}`, { cache: 'no-store' });
+      if (resposta.ok) return true;
+    } catch (erro) {
+      // ainda compilando
+    }
+    // eslint-disable-next-line no-await-in-loop
+    await new Promise((ok) => { setTimeout(ok, 5000); });
+  }
+
+  return false;
+}
+
+async function gerarRupturas(curvaA = false) {
+  const botao = document.getElementById(curvaA ? 'rupturas-curva-a' : 'rupturas');
   const rotulo = botao.textContent;
   botao.disabled = true;
   botao.textContent = 'Gerando relatório…';
@@ -350,6 +429,7 @@ async function gerarRupturas() {
 
     if (situacao === 'ativos') consultaRisco = consultaRisco.eq('ativo', true);
     if (situacao === 'inativos') consultaRisco = consultaRisco.eq('ativo', false);
+    if (curvaA) consultaRisco = consultaRisco.eq('curva_a', true);
 
     const risco = await paginar(() => consultaRisco.order('sku', { ascending: true }));
 
@@ -531,10 +611,25 @@ async function gerarRupturas() {
 
     const html = template.slice(0, abre) + JSON.stringify(dados) + template.slice(fim + 1);
 
-    const janela = window.open('', '_blank');
-    if (!janela) { ui.toast('Libere pop-ups para ver o relatório.', 'erro'); return; }
-    janela.document.write(html);
-    janela.document.close();
+    botao.textContent = 'Publicando…';
+
+    try {
+      const link = await publicarTemporario(html,
+        curvaA ? 'rupturas-curva-a' : 'rupturas');
+      botao.textContent = 'Aguardando o GitHub…';
+      await esperarPublicacao(link);
+      ui.toast('Relatório publicado: ' + link);
+      window.open(link, '_blank');
+    } catch (erroPublicacao) {
+      console.warn(erroPublicacao);
+      ui.toast('Não foi possível publicar (' + erroPublicacao.message
+        + '). Abrindo localmente.', 'erro');
+
+      const janela = window.open('', '_blank');
+      if (!janela) { ui.toast('Libere pop-ups.', 'erro'); return; }
+      janela.document.write(html);
+      janela.document.close();
+    }
   } catch (erro) {
     ui.toast(erro.message, 'erro');
   } finally {
