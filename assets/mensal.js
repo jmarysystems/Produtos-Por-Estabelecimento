@@ -1,7 +1,7 @@
 // Estoque Atual e Quantidade Vendida por Mês por Estabelecimento.
-import { sb, sessao, meuPerfil, entrar, sair } from './api.js?v=20261204a';
-import { SISTEMA } from './config.js?v=20261204a';
-import * as ui from './ui.js?v=20261204a';
+import { sb, sessao, meuPerfil, entrar, sair } from './api.js?v=20261204b';
+import { SISTEMA } from './config.js?v=20261204b';
+import * as ui from './ui.js?v=20261204b';
 
 const app = document.getElementById('app');
 const MESES = ['Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho',
@@ -609,7 +609,13 @@ async function gerarRupturas(curvaA = false) {
 
     if (abre < 0 || fim < 0) throw new Error('Modelo do relatório inválido.');
 
-    const html = template.slice(0, abre) + JSON.stringify(dados) + template.slice(fim + 1);
+    let html = template.slice(0, abre) + JSON.stringify(dados) + template.slice(fim + 1);
+
+    if (curvaA) {
+      html = html
+        .replace('Transferências entre Lojas e Rupturas – Claeck Supermercado',
+          'Transferências entre Lojas e Rupturas - Curva A – Claeck Supermercado');
+    }
 
     botao.textContent = 'Publicando…';
 
