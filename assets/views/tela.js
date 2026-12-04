@@ -1,6 +1,6 @@
 // Produtos por estabelecimento: lojas, produtos vinculados e estoque.
-import { sb, listar, criar, atualizar, excluir } from '../api.js?v=20261203e';
-import * as ui from '../ui.js?v=20261203e';
+import { sb, listar, criar, atualizar, excluir } from '../api.js?v=20261203f';
+import * as ui from '../ui.js?v=20261203f';
 
 const TAMANHO = 100;
 
@@ -208,6 +208,12 @@ export async function render(raiz, ctx) {
                 <label class="campo"><span>Estoque Atual</span>
                   <input id="estoque" type="number" step="0.001"
                          value="${vinculo.estoque ?? 0}" autofocus></label>
+                <label class="campo"><span>Venda Média Diária</span>
+                  <input id="media-diaria" type="number" step="0.001" value="0"
+                         readonly style="background:#f1f5f9;font-weight:600"></label>
+                <label class="campo"><span>Venda Média Por Mês</span>
+                  <input id="media-mensal" type="number" step="0.001" value="0"
+                         readonly style="background:#f1f5f9;font-weight:600"></label>
               </div>
             </div>
 
@@ -281,6 +287,40 @@ export async function render(raiz, ctx) {
         campoVenda.addEventListener('input', recalcular);
         campoLucro.addEventListener('input', recalcular);
 
+        // preenche as médias de venda do produto nesta loja
+        const preencherMedias = async () => {
+          const { data } = await sb.from('produto_vendas_mensais')
+            .select('ano, mes, quantidade')
+            .eq('loja_id', atual.id)
+            .eq('produto_id', vinculo.produto_id);
+
+          const linhas = data || [];
+          const meses = new Set(linhas.map((l) => `${l.ano}-${l.mes}`)).size;
+          const total = linhas.reduce((s, l) => s + (Number(l.quantidade) || 0), 0);
+
+          corpo.querySelector('#media-mensal').value = (meses ? total / meses : 0).toFixed(3);
+          corpo.querySelector('#media-diaria').value = (meses ? total / (meses * 30) : 0).toFixed(3);
+        };
+
+        preencherMedias();
+
+        // posiciona no mês/ano mais recente que tenha dados
+        const irParaUltimoMes = async () => {
+          const { data } = await sb.from('produto_vendas_mensais')
+            .select('ano, mes')
+            .eq('loja_id', atual.id)
+            .eq('produto_id', vinculo.produto_id)
+            .order('ano', { ascending: false })
+            .order('mes', { ascending: false })
+            .limit(1)
+            .maybeSingle();
+
+          if (data) {
+            corpo.querySelector('#ano').value = data.ano;
+            corpo.querySelector('#mes').value = String(data.mes);
+          }
+        };
+
         // carrega o mês atual, se existir
         const carregarMes = async () => {
           const ano = Number(corpo.querySelector('#ano').value) || anoAtual;
@@ -302,7 +342,7 @@ export async function render(raiz, ctx) {
 
         corpo.querySelector('#ano').addEventListener('change', carregarMes);
         corpo.querySelector('#mes').addEventListener('change', carregarMes);
-        carregarMes();
+        irParaUltimoMes().then(carregarMes);
 
         corpo.querySelector('#cancelar').addEventListener('click', fechar);
         corpo.querySelector('#salvar').addEventListener('click', async () => {
