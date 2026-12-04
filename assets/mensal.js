@@ -1,7 +1,7 @@
 // Estoque Atual e Quantidade Vendida por Mês por Estabelecimento.
-import { sb, sessao, meuPerfil, entrar, sair } from './api.js?v=20261204b';
-import { SISTEMA } from './config.js?v=20261204b';
-import * as ui from './ui.js?v=20261204b';
+import { sb, sessao, meuPerfil, entrar, sair } from './api.js?v=20261204c';
+import { SISTEMA } from './config.js?v=20261204c';
+import * as ui from './ui.js?v=20261204c';
 
 const app = document.getElementById('app');
 const MESES = ['Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho',
@@ -80,7 +80,14 @@ function desenharTela() {
 
       <main class="topo-conteudo">
         <div class="cartao" style="margin-bottom:16px">
-          <div class="grade grade-3" style="max-width:1400px">
+          <div class="abas-filtro" role="tablist">
+            <button type="button" class="aba-filtro ativa" data-aba="basicos"
+              role="tab" aria-selected="true">Dados Básicos</button>
+            <button type="button" class="aba-filtro" data-aba="analise"
+              role="tab" aria-selected="false">Análise</button>
+          </div>
+
+          <div class="grade grade-3 painel-filtro" id="aba-basicos" style="max-width:1400px">
             <label class="campo"><span>Loja</span>
               <select id="loja"></select></label>
             <label class="campo"><span>Ano</span>
@@ -94,6 +101,19 @@ function desenharTela() {
             <label class="campo"><span>Filtrar</span>
               <input type="search" id="busca" placeholder="SKU, EAN ou descrição"></label>
           </div>
+
+          <div class="painel-filtro oculto" id="aba-analise">
+            <div class="linha-acoes">
+              <button type="button" class="botao-pequeno" id="rupturas">
+                Análise de Ruptura e Transferência(Ativos)</button>
+              <button type="button" class="botao-pequeno" id="rupturas-curva-a">
+                Análise de Ruptura e Transferência(Ativos) - Curva A</button>
+            </div>
+            <p class="sub" style="margin:8px 2px 0">
+              Os relatórios são publicados no GitHub e abrem em uma nova aba,
+              prontos para compartilhar por link.
+            </p>
+          </div>
         </div>
 
         <div class="cartao">
@@ -102,16 +122,26 @@ function desenharTela() {
             <div class="linha-acoes">
               <span class="sub" id="resumo"></span>
               <button type="button" class="botao-pequeno" id="imprimir">Imprimir</button>
-              <button type="button" class="botao-pequeno" id="rupturas">
-                Análise de Ruptura e Transferência(Ativos)</button>
-              <button type="button" class="botao-pequeno" id="rupturas-curva-a">
-                Análise de Ruptura e Transferência(Ativos) - Curva A</button>
             </div>
           </div>
           <div id="alvo"><div class="carregando">Carregando…</div></div>
         </div>
       </main>
     </div>`;
+
+  for (const aba of app.querySelectorAll('.aba-filtro')) {
+    aba.addEventListener('click', () => {
+      for (const b of app.querySelectorAll('.aba-filtro')) {
+        const ativa = b === aba;
+        b.classList.toggle('ativa', ativa);
+        b.setAttribute('aria-selected', String(ativa));
+      }
+      app.querySelector('#aba-basicos')
+        .classList.toggle('oculto', aba.dataset.aba !== 'basicos');
+      app.querySelector('#aba-analise')
+        .classList.toggle('oculto', aba.dataset.aba !== 'analise');
+    });
+  }
 
   document.getElementById('sair').addEventListener('click', async () => {
     await sair();
