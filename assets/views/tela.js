@@ -1,6 +1,6 @@
 // Produtos por estabelecimento: lojas, produtos vinculados e estoque.
-import { sb, listar, criar, atualizar, excluir } from '../api.js?v=20261205b';
-import * as ui from '../ui.js?v=20261205b';
+import { sb, listar, criar, atualizar, excluir } from '../api.js?v=20261205c';
+import * as ui from '../ui.js?v=20261205c';
 
 const TAMANHO = 100;
 
@@ -102,7 +102,7 @@ export async function render(raiz, ctx) {
 
   function consulta(offset) {
     let q = sb.from('produto_por_estabelecimento')
-      .select('id, estoque, produtos!inner(id, sku, ean, descricao, unidade)',
+      .select('id, estoque, preco_online, preco_offline, produtos!inner(id, sku, ean, descricao, unidade)',
         { count: 'exact' })
       .eq('loja_id', atual.id);
 
@@ -215,6 +215,12 @@ export async function render(raiz, ctx) {
                 <label class="campo"><span>Venda Média Por Mês</span>
                   <input id="media-mensal" type="number" step="0.001" value="0"
                          readonly style="background:#f1f5f9;font-weight:600"></label>
+                <label class="campo"><span>Preço On-Line (R$)</span>
+                  <input id="preco-online" type="number" step="0.01"
+                         value="${vinculo.preco_online ?? 0}"></label>
+                <label class="campo"><span>Preço Off-Line (R$)</span>
+                  <input id="preco-offline" type="number" step="0.01"
+                         value="${vinculo.preco_offline ?? 0}"></label>
               </div>
             </div>
 
@@ -364,6 +370,8 @@ export async function render(raiz, ctx) {
         corpo.querySelector('#cancelar').addEventListener('click', fechar);
         corpo.querySelector('#salvar').addEventListener('click', async () => {
           const estoque = Number(corpo.querySelector('#estoque').value) || 0;
+          const precoOnline = Number(corpo.querySelector('#preco-online').value) || 0;
+          const precoOffline = Number(corpo.querySelector('#preco-offline').value) || 0;
           const ano = Number(corpo.querySelector('#ano').value) || anoAtual;
           const mes = Number(corpo.querySelector('#mes').value) || mesAtual;
           const quantidade = Number(corpo.querySelector('#quantidade-vendida').value) || 0;
@@ -375,6 +383,8 @@ export async function render(raiz, ctx) {
             await atualizar('produto_por_estabelecimento', vinculo.id, {
               estoque, ano, mes,
               quantidade_vendida: quantidade,
+              preco_online: precoOnline,
+              preco_offline: precoOffline,
               atualizado_em: new Date().toISOString(),
             });
 
