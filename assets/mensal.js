@@ -1,7 +1,7 @@
 // Estoque Atual e Quantidade Vendida por Mês por Estabelecimento.
-import { sb, sessao, meuPerfil, entrar, sair } from './api.js?v=20261205c';
-import { SISTEMA } from './config.js?v=20261205c';
-import * as ui from './ui.js?v=20261205c';
+import { sb, sessao, meuPerfil, entrar, sair } from './api.js?v=20261205a';
+import { SISTEMA } from './config.js?v=20261205a';
+import * as ui from './ui.js?v=20261205a';
 
 const app = document.getElementById('app');
 const MESES = ['Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho',
@@ -538,6 +538,11 @@ async function gerarRupturas(curvaA = false) {
     if (curvaA) consultaRisco = consultaRisco.eq('curva_a', true);
 
     const risco = await paginar(() => consultaRisco.order('sku', { ascending: true }));
+
+    if (!risco.length) {
+      ui.toast('Nenhum item em risco para os filtros atuais.', 'erro');
+      return;
+    }
 
     // 2) itens com giro por loja (card)
     const { data: giro } = await sb.from('vw_giro_loja')
