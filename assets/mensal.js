@@ -1,7 +1,7 @@
 // Estoque Atual e Quantidade Vendida por Mês por Estabelecimento.
-import { sb, sessao, meuPerfil, entrar, sair } from './api.js?v=20261205b';
-import { SISTEMA } from './config.js?v=20261205b';
-import * as ui from './ui.js?v=20261205b';
+import { sb, sessao, meuPerfil, entrar, sair } from './api.js?v=20261205c';
+import { SISTEMA } from './config.js?v=20261205c';
+import * as ui from './ui.js?v=20261205c';
 
 const app = document.getElementById('app');
 const MESES = ['Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho',
@@ -739,10 +739,14 @@ async function gerarRupturas(curvaA = false) {
           'Relatório 219 (estoque atual e vendas por mês) · produtos mais vendidos (20%)'
           + ' · necessidade para 10 dias de venda · Lojas 1 a 4');
 
-      html = html
-        .replace('Transferências entre Lojas e Rupturas – Claeck Supermercado',
-          'Transferências entre Lojas e Rupturas dos Produtos Mais Vendidos (20%)'
+      // troca todas as ocorrências (title + h1)
+      html = html.split('Transferências entre Lojas e Rupturas – Claeck Supermercado')
+        .join('Transferências entre Lojas e Rupturas dos Produtos Mais Vendidos (20%)'
           + ' - Para 10 dias de Venda – Claeck Supermercado');
+
+      // premissa de 10 dias
+      html = html.split('o que falta para 30 dias de venda (média diária × 30 menos o estoque positivo).')
+        .join('o que falta para 10 dias de venda (média diária × 10 menos o estoque positivo).');
     }
 
     botao.textContent = 'Publicando…';
