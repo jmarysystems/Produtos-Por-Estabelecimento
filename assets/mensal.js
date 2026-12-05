@@ -1,7 +1,7 @@
 // Estoque Atual e Quantidade Vendida por Mês por Estabelecimento.
-import { sb, sessao, meuPerfil, entrar, sair } from './api.js?v=20261205a';
-import { SISTEMA } from './config.js?v=20261205a';
-import * as ui from './ui.js?v=20261205a';
+import { sb, sessao, meuPerfil, entrar, sair } from './api.js?v=20261205b';
+import { SISTEMA } from './config.js?v=20261205b';
+import * as ui from './ui.js?v=20261205b';
 
 const app = document.getElementById('app');
 const MESES = ['Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho',
@@ -539,6 +539,15 @@ async function gerarRupturas(curvaA = false) {
 
     const risco = await paginar(() => consultaRisco.order('sku', { ascending: true }));
 
+    // Curva A: a necessidade é calculada para 10 dias de venda
+    if (curvaA) {
+      for (const item of risco) {
+        const ref = Number(item.ref) || 0;
+        const estoque = Number(item.estoque) || 0;
+        item.need = Number(Math.max(ref * 10 - Math.max(estoque, 0), 0).toFixed(2));
+      }
+    }
+
     if (!risco.length) {
       ui.toast('Nenhum item em risco para os filtros atuais.', 'erro');
       return;
@@ -724,8 +733,16 @@ async function gerarRupturas(curvaA = false) {
 
     if (curvaA) {
       html = html
+        .replace(
+          'Relatório 219 (estoque atual e vendas por mês) · vendas de 01/01 a 30/11/2026'
+          + ' · estoque em 01/12/2026 · Lojas 1 a 4',
+          'Relatório 219 (estoque atual e vendas por mês) · produtos mais vendidos (20%)'
+          + ' · necessidade para 10 dias de venda · Lojas 1 a 4');
+
+      html = html
         .replace('Transferências entre Lojas e Rupturas – Claeck Supermercado',
-          'Transferências entre Lojas e Rupturas - Curva A – Claeck Supermercado');
+          'Transferências entre Lojas e Rupturas dos Produtos Mais Vendidos (20%)'
+          + ' - Para 10 dias de Venda – Claeck Supermercado');
     }
 
     botao.textContent = 'Publicando…';
