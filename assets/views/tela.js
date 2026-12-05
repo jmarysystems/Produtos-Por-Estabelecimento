@@ -1,6 +1,6 @@
 // Produtos por estabelecimento: lojas, produtos vinculados e estoque.
-import { sb, listar, criar, atualizar, excluir } from '../api.js?v=20261204h';
-import * as ui from '../ui.js?v=20261204h';
+import { sb, listar, criar, atualizar, excluir } from '../api.js?v=20261205a';
+import * as ui from '../ui.js?v=20261205a';
 
 const TAMANHO = 100;
 
@@ -334,7 +334,23 @@ export async function render(raiz, ctx) {
             .eq('mes', mes)
             .maybeSingle();
 
-          corpo.querySelector('#quantidade-vendida').value = data?.quantidade ?? 0;
+          let quantidade = Number(data?.quantidade ?? 0);
+
+          // sem registro detalhado: usa a quantidade do relatório 219 (agregado)
+          if (!data) {
+            const coluna = `mes_${String(mes).padStart(2, '0')}`;
+            const { data: agregado } = await sb
+              .from('produto_estoque_vendas_mensais')
+              .select(`quantidade:${coluna}`)
+              .eq('loja_id', atual.id)
+              .eq('produto_id', vinculo.produto_id)
+              .eq('ano', ano)
+              .maybeSingle();
+
+            quantidade = Number(agregado?.quantidade ?? 0);
+          }
+
+          corpo.querySelector('#quantidade-vendida').value = quantidade;
           campoVenda.value = data?.valor_venda ?? 0;
           campoLucro.value = data?.valor_lucro ?? 0;
           recalcular();
