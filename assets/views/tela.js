@@ -1,6 +1,6 @@
 // Produtos por estabelecimento: lojas, produtos vinculados e estoque.
-import { sb, listar, criar, atualizar, excluir } from '../api.js?v=20261205a';
-import * as ui from '../ui.js?v=20261205a';
+import { sb, listar, criar, atualizar, excluir } from '../api.js?v=20261205b';
+import * as ui from '../ui.js?v=20261205b';
 
 const TAMANHO = 100;
 
@@ -188,6 +188,7 @@ export async function render(raiz, ctx) {
         const vinculo = carregados.find((v) => v.id === b.dataset.estoque);
         if (!vinculo) return;
         const p = vinculo.produtos || {};
+        const produtoId = p.id;
 
         const anoAtual = new Date().getFullYear();
         const mesAtual = new Date().getMonth() + 1;
@@ -292,7 +293,7 @@ export async function render(raiz, ctx) {
           const { data } = await sb.from('produto_vendas_mensais')
             .select('ano, mes, quantidade')
             .eq('loja_id', atual.id)
-            .eq('produto_id', vinculo.produto_id);
+            .eq('produto_id', produtoId);
 
           const linhas = data || [];
           const meses = new Set(linhas.map((l) => `${l.ano}-${l.mes}`)).size;
@@ -309,7 +310,7 @@ export async function render(raiz, ctx) {
           const { data } = await sb.from('produto_vendas_mensais')
             .select('ano, mes')
             .eq('loja_id', atual.id)
-            .eq('produto_id', vinculo.produto_id)
+            .eq('produto_id', produtoId)
             .order('ano', { ascending: false })
             .order('mes', { ascending: false })
             .limit(1)
@@ -329,7 +330,7 @@ export async function render(raiz, ctx) {
           const { data } = await sb.from('produto_vendas_mensais')
             .select('quantidade, valor_venda, valor_lucro')
             .eq('loja_id', atual.id)
-            .eq('produto_id', vinculo.produto_id)
+            .eq('produto_id', produtoId)
             .eq('ano', ano)
             .eq('mes', mes)
             .maybeSingle();
@@ -343,7 +344,7 @@ export async function render(raiz, ctx) {
               .from('produto_estoque_vendas_mensais')
               .select(`quantidade:${coluna}`)
               .eq('loja_id', atual.id)
-              .eq('produto_id', vinculo.produto_id)
+              .eq('produto_id', produtoId)
               .eq('ano', ano)
               .maybeSingle();
 
@@ -380,14 +381,14 @@ export async function render(raiz, ctx) {
             const { data: existente } = await sb.from('produto_vendas_mensais')
               .select('id')
               .eq('loja_id', atual.id)
-              .eq('produto_id', vinculo.produto_id)
+              .eq('produto_id', produtoId)
               .eq('ano', ano)
               .eq('mes', mes)
               .maybeSingle();
 
             const registro = {
               loja_id: atual.id,
-              produto_id: vinculo.produto_id,
+              produto_id: produtoId,
               ano,
               mes,
               quantidade,
