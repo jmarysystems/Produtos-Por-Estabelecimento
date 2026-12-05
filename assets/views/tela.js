@@ -1,5 +1,6 @@
-import { sb, listar, criar, atualizar, excluir } from '../api.js?v=20261205c';
-import * as ui from '../ui.js?v=20261205c';
+// Produtos por estabelecimento: lojas, produtos vinculados e estoque.
+import { sb, listar, criar, atualizar, excluir } from '../api.js?v=20261205d';
+import * as ui from '../ui.js?v=20261205d';
 
 const TAMANHO = 100;
 
@@ -251,9 +252,6 @@ export async function render(raiz, ctx) {
                 <label class="campo"><span>% Markup</span>
                   <input id="percentual-markup" type="number" step="0.01" value="0"
                          readonly style="background:#f1f5f9;font-weight:600"></label>
-<label class="campo"><span>Preço Venda Médio (R$)</span>
-                  <input id="preco-venda-medio" type="number" step="0.01" value="0"
-                         readonly style="background:#f1f5f9;font-weight:600"></label>
               </div>
             </div>
 
@@ -283,22 +281,18 @@ export async function render(raiz, ctx) {
         const campoCusto = corpo.querySelector('#valor-custo');
         const campoMargem = corpo.querySelector('#percentual-lucro');
         const campoMarkup = corpo.querySelector('#percentual-markup');
-        const campoPrecoMedio = corpo.querySelector('#preco-venda-medio');
 
         const recalcular = () => {
           const venda = Number(campoVenda.value) || 0;
           const lucro = Number(campoLucro.value) || 0;
-          const quantidade = Number(corpo.querySelector('#quantidade-vendida').value) || 0;
           const custo = venda - lucro;
           campoCusto.value = custo.toFixed(2);
           campoMargem.value = venda > 0 ? ((lucro / venda) * 100).toFixed(2) : '0.00';
           campoMarkup.value = custo > 0 ? ((lucro / custo) * 100).toFixed(2) : '0.00';
-          campoPrecoMedio.value = quantidade > 0 ? (venda / quantidade).toFixed(2) : '0.00';
         };
 
         campoVenda.addEventListener('input', recalcular);
         campoLucro.addEventListener('input', recalcular);
-        corpo.querySelector('#quantidade-vendida').addEventListener('input', recalcular);
 
         // preenche as médias de venda do produto nesta loja
         const preencherMedias = async () => {
@@ -509,6 +503,10 @@ export async function render(raiz, ctx) {
             <label class="campo"><span>Venda Média Por Mês</span>
               <input id="media-mensal" type="number" step="0.001" value="0"
                      readonly style="background:#f1f5f9;font-weight:600"></label>
+            <label class="campo"><span>Preço On-Line (R$)</span>
+              <input id="novo-preco-online" type="number" step="0.01" value="0"></label>
+            <label class="campo"><span>Preço Off-Line (R$)</span>
+              <input id="novo-preco-offline" type="number" step="0.01" value="0"></label>
           </div>
         </div>
 
@@ -539,9 +537,6 @@ export async function render(raiz, ctx) {
                    readonly style="background:#f1f5f9;font-weight:600"></label>
           <label class="campo"><span>% Markup</span>
             <input id="percentual-markup" type="number" step="0.01" value="0"
-                   readonly style="background:#f1f5f9;font-weight:600"></label>
-<label class="campo"><span>Preço Venda Médio (R$)</span>
-            <input id="preco-venda-medio" type="number" step="0.01" value="0"
                    readonly style="background:#f1f5f9;font-weight:600"></label>
           </div>
         </div>
@@ -605,12 +600,10 @@ export async function render(raiz, ctx) {
     const campoPercentual = corpo.querySelector('#percentual-lucro');
     const campoCusto = corpo.querySelector('#valor-custo');
     const campoMarkup = corpo.querySelector('#percentual-markup');
-    const campoPrecoMedio = corpo.querySelector('#preco-venda-medio');
 
     const calcularPercentual = () => {
       const venda = Number(campoVenda.value) || 0;
       const lucro = Number(campoLucro.value) || 0;
-      const quantidade = Number(corpo.querySelector('#quantidade-vendida').value) || 0;
       const custo = venda - lucro;
 
       campoCusto.value = custo.toFixed(2);
@@ -620,14 +613,10 @@ export async function render(raiz, ctx) {
       campoMarkup.value = custo > 0
         ? ((lucro / custo) * 100).toFixed(2)
         : '0.00';
-      campoPrecoMedio.value = quantidade > 0
-        ? (venda / quantidade).toFixed(2)
-        : '0.00';
     };
 
     campoVenda.addEventListener('input', calcularPercentual);
     campoLucro.addEventListener('input', calcularPercentual);
-    corpo.querySelector('#quantidade-vendida').addEventListener('input', calcularPercentual);
 
     async function procurar(t) {
       const texto = t.trim();
@@ -703,6 +692,8 @@ export async function render(raiz, ctx) {
           loja_id: atual.id,
           produto_id: escolhido.id,
           estoque: Number(corpo.querySelector('#estoque').value) || 0,
+          preco_online: Number(corpo.querySelector('#novo-preco-online').value) || 0,
+          preco_offline: Number(corpo.querySelector('#novo-preco-offline').value) || 0,
           ano: anoInformado,
           mes: mesInformado,
           quantidade_vendida: quantidade,
