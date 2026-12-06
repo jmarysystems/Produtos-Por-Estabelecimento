@@ -90,6 +90,8 @@ function desenharTela() {
               role="tab" aria-selected="false">Categorias</button>
             <button type="button" class="aba-filtro" data-aba="analise"
               role="tab" aria-selected="false">Análise</button>
+            <button type="button" class="aba-filtro" data-aba="analise-precos-lojas"
+              role="tab" aria-selected="false">Análise de Preço de Venda (Lojas)</button>
           </div>
 
           <div class="grade grade-3 painel-filtro" id="aba-basicos" style="max-width:1400px">
@@ -139,6 +141,22 @@ function desenharTela() {
               prontos para compartilhar por link.
             </p>
           </div>
+
+          <div class="painel-filtro oculto" id="aba-analise-precos-lojas">
+            <div class="linha-acoes">
+              <button type="button" class="botao-pequeno" id="analise-geral-html">
+                Análise Geral de Preço de venda HTML</button>
+              <button type="button" class="botao-pequeno" id="analise-geral-excel">
+                Análise Geral de Preço de venda Excel</button>
+            </div>
+            <p class="sub" style="margin:8px 2px 0">
+              Análise geral de preço de venda por loja, com margem, markup e
+              oportunidades. Os relatórios usam os dados atuais do sistema, são
+              publicados no GitHub (projeto temporário) e o HTML abre em uma
+              nova aba; o Excel fica com o link para baixar.
+            </p>
+            <p class="sub" id="analise-geral-link" style="margin:8px 2px 0"></p>
+          </div>
         </div>
 
         <div class="cartao">
@@ -165,6 +183,8 @@ function desenharTela() {
         .classList.toggle('oculto', aba.dataset.aba !== 'basicos');
       app.querySelector('#aba-analise')
         .classList.toggle('oculto', aba.dataset.aba !== 'analise');
+      app.querySelector('#aba-analise-precos-lojas')
+        .classList.toggle('oculto', aba.dataset.aba !== 'analise-precos-lojas');
       app.querySelector('#aba-categorias')
         .classList.toggle('oculto', aba.dataset.aba !== 'categorias');
     });
@@ -253,6 +273,10 @@ function desenharTela() {
     gerarEspacoSaudavel);
   document.getElementById('analise-precos').addEventListener('click',
     () => analiseDePrecos());
+  document.getElementById('analise-geral-html').addEventListener('click',
+    () => gerarAnaliseGeralPrecosHTML());
+  document.getElementById('analise-geral-excel').addEventListener('click',
+    () => gerarAnaliseGeralPrecosExcel());
 }
 
 
@@ -266,64 +290,7 @@ async function analiseDePrecos() {
   botao.textContent = 'Gerando…';
 
   try {
-    const { data: lojasLista } = await sb.from('arm_lojas')
-      .select('id, nome').order('nome');
-
-    const porLoja = {};
-    const resumo = [];
-
-    for (const loja of lojasLista || []) {
-      const registros = await paginar(() => sb
-        .from('produto_por_estabelecimento')
-        .select('estoque, preco_online, preco_offline, custo_reposicao, '
-          + 'custo_ultima_compra, produtos!inner(sku, descricao, unidade, ativo)')
-        .eq('loja_id', loja.id)
-        .eq('produtos.ativo', true)
-        .or('preco_online.gt.0,custo_ultima_compra.gt.0,custo_reposicao.gt.0'));
-
-      const linhas = registros.map((r) => {
-        const p = r.produtos || {};
-        const preco = Number(r.preco_online) || 0;
-        const custoCompra = Number(r.custo_ultima_compra) || 0;
-        const custoReposicao = Number(r.custo_reposicao) || 0;
-        const custo = custoCompra || custoReposicao;
-
-        const margem = preco ? ((preco - custo) / preco) * 100 : 0;
-        const markup = custo ? ((preco - custo) / custo) * 100 : 0;
-
-        return [
-          p.sku || '',
-          p.descricao || '',
-          p.unidade || '',
-          Number(r.estoque) || 0,
-          preco,
-          Number(r.preco_offline) || 0,
-          custoReposicao,
-          custoCompra,
-          Number(margem.toFixed(2)),
-          Number(markup.toFixed(2)),
-        ];
-      });
-
-      porLoja[loja.nome] = linhas;
-
-      const vendaPotencial = linhas.reduce(
-        (s, l) => s + (l[3] > 0 ? l[3] * l[4] : 0), 0);
-      const custoTotal = linhas.reduce(
-        (s, l) => s + (l[3] > 0 ? l[3] * l[7] : 0), 0);
-
-      resumo.push({
-        loja: loja.nome,
-        itens: linhas.length,
-        semPreco: linhas.filter((l) => !l[4]).length,
-        margemNegativa: linhas.filter((l) => l[4] > 0 && l[8] < 0).length,
-        vendaPotencial,
-        custoTotal,
-        margemMedia: vendaPotencial
-          ? ((vendaPotencial - custoTotal) / vendaPotencial) * 100 : 0,
-      });
-    }
-
+    const { porLoja, resumo } = await coletarDadosPrecosGerais();
     const html = montarHtmlPrecos(porLoja, resumo);
     const link = await publicarTemporario(html, 'precos');
     await esperarPublicacao(link);
@@ -337,6 +304,590 @@ async function analiseDePrecos() {
     botao.textContent = rotulo;
   }
 }
+
+// ------------------------------------------------- Análise Geral de Preço de Venda (Lojas)
+// Coleta os dados de preço/custo de todas as lojas. A tabela produtos NÃO tem
+// coluna de marca/fabricante (só id, sku, ean, descricao, unidade, ativo),
+// por isso a marca não é coletada nos dados ao vivo.
+async function coletarDadosPrecosGerais() {
+  const { data: lojasLista } = await sb.from('arm_lojas')
+    .select('id, nome').order('nome');
+
+  const porLoja = {};
+  const resumo = [];
+
+  for (const loja of lojasLista || []) {
+    const registros = await paginar(() => sb
+      .from('produto_por_estabelecimento')
+      .select('estoque, preco_online, preco_offline, custo_reposicao, '
+        + 'custo_ultima_compra, produtos!inner(sku, ean, descricao, unidade, ativo)')
+      .eq('loja_id', loja.id)
+      .eq('produtos.ativo', true)
+      .or('preco_online.gt.0,custo_ultima_compra.gt.0,custo_reposicao.gt.0'));
+
+    const linhas = registros.map((r) => {
+      const p = r.produtos || {};
+      const preco = Number(r.preco_online) || 0;
+      const custoCompra = Number(r.custo_ultima_compra) || 0;
+      const custoReposicao = Number(r.custo_reposicao) || 0;
+      const custo = custoCompra || custoReposicao;
+
+      const margem = preco ? ((preco - custo) / preco) * 100 : 0;
+      const markup = custo ? ((preco - custo) / custo) * 100 : 0;
+
+      return [
+        p.sku || '',
+        p.descricao || '',
+        p.unidade || '',
+        Number(r.estoque) || 0,
+        preco,
+        Number(r.preco_offline) || 0,
+        custoReposicao,
+        custoCompra,
+        Number(margem.toFixed(2)),
+        Number(markup.toFixed(2)),
+        p.ean || '',
+      ];
+    });
+
+    porLoja[loja.nome] = linhas;
+
+    const vendaPotencial = linhas.reduce(
+      (s, l) => s + (l[3] > 0 ? l[3] * l[4] : 0), 0);
+    const custoTotal = linhas.reduce(
+      (s, l) => s + (l[3] > 0 ? l[3] * l[7] : 0), 0);
+
+    resumo.push({
+      loja: loja.nome,
+      itens: linhas.length,
+      semPreco: linhas.filter((l) => !l[4]).length,
+      margemNegativa: linhas.filter((l) => l[4] > 0 && l[8] < 0).length,
+      vendaPotencial,
+      custoTotal,
+      margemMedia: vendaPotencial
+        ? ((vendaPotencial - custoTotal) / vendaPotencial) * 100 : 0,
+    });
+  }
+
+  return { porLoja, resumo };
+}
+
+function analisarPrecosGerais(porLoja) {
+  const todos = [];
+  Object.keys(porLoja || {}).forEach((loja) => {
+    (porLoja[loja] || []).forEach((l) => {
+      const custo = l[7] || l[6] || 0;
+      todos.push({
+        loja,
+        sku: l[0] || '',
+        descricao: l[1] || '',
+        unidade: l[2] || '',
+        estoque: Number(l[3]) || 0,
+        preco: Number(l[4]) || 0,
+        precoOffline: Number(l[5]) || 0,
+        custoReposicao: Number(l[6]) || 0,
+        custoCompra: Number(l[7]) || 0,
+        custo,
+        margem: Number(l[8]) || 0,
+        markup: Number(l[9]) || 0,
+        ean: l[10] || '',
+      });
+    });
+  });
+
+  const comEstoque = todos.filter((t) => t.estoque > 0);
+  const totVenda = comEstoque.reduce((s, t) => s + t.estoque * t.preco, 0);
+  const totCusto = comEstoque.reduce((s, t) => s + t.estoque * t.custo, 0);
+  const margemPonderada = totVenda
+    ? ((totVenda - totCusto) / totVenda) * 100 : 0;
+
+  const distribuicao = {
+    prejuizo: 0, '0-10': 0, '10-20': 0, '20-30': 0, '30-50': 0, '>=50': 0,
+    semPreco: 0, semCusto: 0,
+  };
+  todos.forEach((t) => {
+    if (!t.preco) { distribuicao.semPreco += 1; return; }
+    if (!t.custo) { distribuicao.semCusto += 1; return; }
+    if (t.margem < 0) distribuicao.prejuizo += 1;
+    else if (t.margem < 10) distribuicao['0-10'] += 1;
+    else if (t.margem < 20) distribuicao['10-20'] += 1;
+    else if (t.margem < 30) distribuicao['20-30'] += 1;
+    else if (t.margem < 50) distribuicao['30-50'] += 1;
+    else distribuicao['>=50'] += 1;
+  });
+
+  const prejuizo = todos
+    .filter((t) => t.preco > 0 && t.margem < 0)
+    .map((t) => ({
+      ...t,
+      prejuizoUnidade: t.custo - t.preco,
+      prejuizoEstoque: t.estoque > 0 ? t.estoque * (t.custo - t.preco) : 0,
+    }))
+    .sort((a, b) => b.prejuizoEstoque - a.prejuizoEstoque || a.margem - b.margem);
+
+  const precoZerado = todos
+    .filter((t) => !t.preco && t.custo > 0 && t.estoque > 0)
+    .map((t) => ({ ...t, valorEstoqueCusto: t.estoque * t.custo }))
+    .sort((a, b) => b.valorEstoqueCusto - a.valorEstoqueCusto);
+
+  const semCusto = todos
+    .filter((t) => !t.custoCompra)
+    .map((t) => ({
+      ...t,
+      valorEstoqueVenda: t.estoque > 0 ? t.estoque * t.preco : 0,
+    }))
+    .sort((a, b) => b.valorEstoqueVenda - a.valorEstoqueVenda
+      || b.preco - a.preco);
+
+  const margemBaixa = todos
+    .filter((t) => t.preco > 0 && t.custo > 0 && t.margem >= 0 && t.margem < 20)
+    .map((t) => {
+      const precoAlvo25 = t.custo / 0.75;
+      const precoAlvo30 = t.custo / 0.70;
+      return {
+        ...t,
+        precoAlvo25,
+        precoAlvo30,
+        ganhoUnidade25: precoAlvo25 - t.preco,
+        ganhoEstoque25: t.estoque > 0
+          ? t.estoque * (precoAlvo25 - t.preco) : 0,
+      };
+    })
+    .sort((a, b) => b.ganhoEstoque25 - a.ganhoEstoque25);
+
+  const custoSubindo = todos
+    .filter((t) => t.custoCompra > 0 && t.custoReposicao > t.custoCompra)
+    .map((t) => ({
+      ...t,
+      variacaoCustoPct: ((t.custoReposicao - t.custoCompra) / t.custoCompra) * 100,
+      margemReposicao: t.preco
+        ? ((t.preco - t.custoReposicao) / t.preco) * 100 : 0,
+    }))
+    .sort((a, b) => b.variacaoCustoPct - a.variacaoCustoPct);
+
+  const porSku = {};
+  todos.forEach((t) => {
+    const chave = t.sku || t.ean || t.descricao;
+    if (!chave) return;
+    if (!porSku[chave]) porSku[chave] = [];
+    porSku[chave].push(t);
+  });
+  const divergencia = Object.keys(porSku)
+    .map((chave) => {
+      const itens = porSku[chave].filter((t) => t.preco > 0);
+      if (itens.length < 2) return null;
+      const precos = itens.map((t) => t.preco);
+      const menor = Math.min(...precos);
+      const maior = Math.max(...precos);
+      if (maior === menor) return null;
+      const melhor = itens.reduce((a, b) => (b.margem > a.margem ? b : a), itens[0]);
+      return {
+        sku: itens[0].sku || '',
+        ean: itens[0].ean || '',
+        descricao: itens[0].descricao || '',
+        unidade: itens[0].unidade || '',
+        loja: melhor.loja,
+        menorPreco: menor,
+        maiorPreco: maior,
+        amplitude: maior - menor,
+        amplitudePct: ((maior - menor) / menor) * 100,
+        melhorMargem: melhor.margem,
+        lojaMelhorMargem: melhor.loja,
+        lojasPrecos: itens.map((t) => `${t.loja}: R$ ${t.preco.toFixed(2)}`).join(' · '),
+      };
+    })
+    .filter(Boolean)
+    .sort((a, b) => b.amplitudePct - a.amplitudePct);
+
+  const margemAlta = todos
+    .filter((t) => t.preco > 0 && t.custo > 0 && t.margem >= 50)
+    .map((t) => ({
+      ...t,
+      valorEstoqueVenda: t.estoque > 0 ? t.estoque * t.preco : 0,
+    }))
+    .sort((a, b) => b.valorEstoqueVenda - a.valorEstoqueVenda);
+
+  const estoqueNegativo = todos
+    .filter((t) => t.estoque < 0)
+    .sort((a, b) => a.estoque - b.estoque);
+
+  return {
+    geradoEm: new Date().toISOString(),
+    totais: {
+      itens: todos.length,
+      comPreco: todos.filter((t) => t.preco > 0).length,
+      comCusto: todos.filter((t) => t.custo > 0).length,
+      comEstoquePos: comEstoque.length,
+      estoqueNegativo: estoqueNegativo.length,
+      valorEstoqueVenda: totVenda,
+      valorEstoqueCusto: totCusto,
+      margemPonderada,
+      prejuizoEstoque: prejuizo
+        .reduce((s, t) => s + t.prejuizoEstoque, 0),
+    },
+    distribuicao,
+    listas: {
+      prejuizo, precoZerado, semCusto, margemBaixa,
+      custoSubindo, divergencia, margemAlta, estoqueNegativo,
+    },
+  };
+}
+
+function montarHtmlAnaliseGeralPrecos(porLoja, resumo, analise) {
+  const esc = (v) => String(v ?? '').replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  const nf = (v, d = 2) => Number(v || 0).toLocaleString('pt-BR',
+    { minimumFractionDigits: d, maximumFractionDigits: d });
+  const mi = (v) => Number(v || 0).toLocaleString('pt-BR',
+    { maximumFractionDigits: 0 });
+  const LIMITE = 3000;
+
+  const colunas = (linhas, defs) => `<table><thead><tr>${defs.map((d) => `<th${d.n ? ' class="n"' : ''}>${d.t}</th>`).join('')}</tr></thead><tbody>${linhas.slice(0, LIMITE).map((l) => `<tr>${defs.map((d) => `<td${d.n ? ' class="n"' : ''}>${d.v(l)}</td>`).join('')}</tr>`).join('')}</tbody></table>`;
+
+  const base = [
+    { t: 'Loja', v: (l) => esc(l.loja) },
+    { t: 'SKU', v: (l) => esc(l.sku) },
+    { t: 'Descrição', v: (l) => esc(l.descricao) },
+    { t: 'Un.', v: (l) => esc(l.unidade) },
+    { t: 'Estoque', n: 1, v: (l) => nf(l.estoque, 3) },
+    { t: 'Preço', n: 1, v: (l) => nf(l.preco) },
+    { t: 'Custo Reposição', n: 1, v: (l) => nf(l.custoReposicao) },
+    { t: 'Custo Últ. Compra', n: 1, v: (l) => nf(l.custoCompra) },
+    { t: '% Margem', n: 1, v: (l) => nf(l.margem) + '%' },
+    { t: '% Markup', n: 1, v: (l) => nf(l.markup) + '%' },
+  ];
+
+  const secoes = [
+    {
+      id: 'prejuizo', rotulo: 'Prejuízo',
+      linhas: analise.listas.prejuizo,
+      nota: 'Venda abaixo do último custo. Ordenado pelo prejuízo em estoque.',
+      defs: base.concat([
+        { t: 'Prejuízo / un.', n: 1, v: (l) => nf(l.prejuizoUnidade) },
+        { t: 'Prejuízo em estoque', n: 1, v: (l) => nf(l.prejuizoEstoque) },
+      ]),
+    },
+    {
+      id: 'preco-zerado', rotulo: 'Preço zerado',
+      linhas: analise.listas.precoZerado,
+      nota: 'Preço de venda zerado, com custo e estoque. Valor parado em estoque.',
+      defs: base.concat([
+        { t: 'Valor em estoque (custo)', n: 1, v: (l) => nf(l.valorEstoqueCusto) },
+      ]),
+    },
+    {
+      id: 'sem-custo', rotulo: 'Sem último custo',
+      linhas: analise.listas.semCusto,
+      nota: 'Sem custo da última compra — a margem exibida usa o custo de reposição quando existe; sem custo não há margem confiável.',
+      defs: base,
+    },
+    {
+      id: 'margem-baixa', rotulo: 'Margem baixa (0–20%)',
+      linhas: analise.listas.margemBaixa,
+      nota: 'Preço-alvo = custo / (1 − margem desejada). Ganho por unidade e em estoque ao chegar a 25% de margem, sem considerar perda de volume.',
+      defs: base.concat([
+        { t: 'Preço-alvo 25%', n: 1, v: (l) => nf(l.precoAlvo25) },
+        { t: 'Preço-alvo 30%', n: 1, v: (l) => nf(l.precoAlvo30) },
+        { t: 'Ganho / un. a 25%', n: 1, v: (l) => nf(l.ganhoUnidade25) },
+        { t: 'Ganho em estoque a 25%', n: 1, v: (l) => nf(l.ganhoEstoque25) },
+      ]),
+    },
+    {
+      id: 'custo-subindo', rotulo: 'Custo subindo',
+      linhas: analise.listas.custoSubindo,
+      nota: 'Custo de reposição acima do custo da última compra — a margem cai na próxima compra se o preço não for revisto.',
+      defs: base.concat([
+        { t: 'Variação do custo', n: 1, v: (l) => nf(l.variacaoCustoPct) + '%' },
+        { t: '% Margem (reposição)', n: 1, v: (l) => nf(l.margemReposicao) + '%' },
+      ]),
+    },
+    {
+      id: 'divergencia', rotulo: 'Divergência entre lojas',
+      linhas: analise.listas.divergencia,
+      nota: 'Mesmo SKU/EAN com preços diferentes entre lojas. Verifique cadastro, fator e embalagem antes de alinhar.',
+      defs: [
+        { t: 'SKU', v: (l) => esc(l.sku) },
+        { t: 'Descrição', v: (l) => esc(l.descricao) },
+        { t: 'Un.', v: (l) => esc(l.unidade) },
+        { t: 'Menor preço', n: 1, v: (l) => nf(l.menorPreco) },
+        { t: 'Maior preço', n: 1, v: (l) => nf(l.maiorPreco) },
+        { t: 'Amplitude', n: 1, v: (l) => nf(l.amplitude) },
+        { t: 'Amplitude %', n: 1, v: (l) => nf(l.amplitudePct) + '%' },
+        { t: 'Melhor margem', n: 1, v: (l) => nf(l.melhorMargem) + '%' },
+        { t: 'Loja da melhor margem', v: (l) => esc(l.lojaMelhorMargem) },
+        { t: 'Preços por loja', v: (l) => esc(l.lojasPrecos) },
+      ],
+    },
+    {
+      id: 'margem-alta', rotulo: 'Margem alta (≥50%)',
+      linhas: analise.listas.margemAlta,
+      nota: 'Margem muito alta — conferir se é preço descolado, erro de cadastro ou oportunidade de volume.',
+      defs: base.concat([
+        { t: 'Valor em estoque (venda)', n: 1, v: (l) => nf(l.valorEstoqueVenda) },
+      ]),
+    },
+    {
+      id: 'estoque-negativo', rotulo: 'Estoque negativo',
+      linhas: analise.listas.estoqueNegativo,
+      nota: 'Estoque negativo indica divergência de cadastro ou de movimentação — conferir antes de usar o saldo.',
+      defs: base,
+    },
+  ];
+
+  const t = analise.totais;
+  const d = analise.distribuicao;
+
+  const resumoHtml = `<div class="cards">`
+    + `<div class="card"><small>Produtos analisados</small><b>${mi(t.itens)}</b></div>`
+    + `<div class="card"><small>Estoque a preço de venda</small><b>R$ ${nf(t.valorEstoqueVenda)}</b></div>`
+    + `<div class="card"><small>Estoque a custo</small><b>R$ ${nf(t.valorEstoqueCusto)}</b></div>`
+    + `<div class="card g"><small>Margem ponderada do estoque</small><b>${nf(t.margemPonderada)}%</b></div>`
+    + `<div class="card r"><small>Prejuízo em estoque</small><b>R$ ${nf(t.prejuizoEstoque)}</b></div>`
+    + `<div class="card a"><small>Sem preço</small><b>${mi(d.semPreco)}</b></div>`
+    + `<div class="card"><small>Sem último custo</small><b>${mi(d.semCusto)}</b></div>`
+    + `</div>`
+    + `<div class="box"><table><thead><tr><th>Loja</th><th class="n">Itens</th><th class="n">Sem preço</th><th class="n">Margem negativa</th><th class="n">Estoque a venda</th><th class="n">Estoque a custo</th><th class="n">Margem média</th></tr></thead><tbody>`
+    + resumo.map((r) => `<tr><td>${esc(r.loja)}</td><td class="n">${mi(r.itens)}</td><td class="n">${mi(r.semPreco)}</td><td class="n">${mi(r.margemNegativa)}</td><td class="n">${nf(r.vendaPotencial)}</td><td class="n">${nf(r.custoTotal)}</td><td class="n">${nf(r.margemMedia)}%</td></tr>`).join('')
+    + `</tbody></table></div>`
+    + `<h2>Distribuição de margem (último custo)</h2>`
+    + `<div class="box"><table><thead><tr><th>Faixa</th><th class="n">Itens</th></tr></thead><tbody>`
+    + [['Prejuízo (margem < 0%)', d.prejuizo], ['0 a < 10%', d['0-10']], ['10 a < 20%', d['10-20']], ['20 a < 30%', d['20-30']], ['30 a < 50%', d['30-50']], ['≥ 50%', d['>=50']], ['Sem preço', d.semPreco], ['Sem custo', d.semCusto]]
+      .map(([rotulo, qtd]) => `<tr><td>${rotulo}</td><td class="n">${mi(qtd)}</td></tr>`).join('')
+    + `</tbody></table></div>`
+    + `<h2>Metodologia</h2><div class="box" style="padding:14px"><p>Último custo = custo da última compra. Margem % = (preço − custo) / preço × 100. Markup % = (preço − custo) / custo × 100. Quando não há custo da última compra, usa-se o custo de reposição para a margem; sem nenhum custo, não há margem confiável.</p><p>Preço-alvo para uma margem desejada = custo / (1 − margem desejada). O relatório usa os dados atuais do sistema e não tem dados de venda, giro, validade ou concorrência — por isso nenhum ganho potencial é lucro garantido: subir o preço pode reduzir o volume vendido.</p><p>Gerado em ${esc(analise.geradoEm)}.</p></div>`;
+
+  const abasNav = [['resumo', 'Resumo']].concat(secoes.map((s) => [s.id, s.rotulo]));
+  const secoesHtml = secoes.map((s) => `<section class="tab" id="t-${s.id}"><p class="sub">${esc(s.nota)}</p><p class="sub">${mi(s.linhas.length)} item(ns) — mostrando até ${mi(Math.min(LIMITE, s.linhas.length))}</p><div class="box"><div class="barra"><input type="search" placeholder="Filtrar por SKU ou descrição" data-busca="${s.id}"></div><div class="rolagem">${colunas(s.linhas, s.defs)}</div></div></section>`).join('');
+
+  return `<!doctype html>
+<html lang="pt-BR"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Análise Geral de Preço de Venda – Claeck Supermercado</title>
+<style>
+:root{--navy:#14284b;--blue:#2f5fa7;--line:#d7deea;--bg:#eef2f7;--mut:#5b6579}
+*{box-sizing:border-box}
+body{margin:0;font-family:"Segoe UI",Arial,sans-serif;background:var(--bg);color:#1d2433}
+header{background:linear-gradient(90deg,var(--navy),var(--blue));color:#fff;padding:16px 24px}
+header h1{margin:0;font-size:19px}
+header p{margin:4px 0 0;font-size:12px;opacity:.85}
+nav{display:flex;gap:6px;flex-wrap:wrap;background:#fff;border-bottom:1px solid var(--line);padding:8px 20px;position:sticky;top:0;z-index:5}
+nav button{border:1px solid var(--line);background:#fff;border-radius:7px;padding:8px 14px;font:inherit;font-size:13px;cursor:pointer}
+nav button.on{background:var(--navy);color:#fff;border-color:var(--navy);font-weight:600}
+main{padding:16px 20px 40px;max-width:1700px;margin:auto}
+.tab{display:none}.tab.on{display:block}
+.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px;margin-bottom:14px}
+.card{background:#fff;border:1px solid var(--line);border-top:3px solid var(--blue);border-radius:8px;padding:12px 14px}
+.card small{color:var(--mut);font-size:12px}
+.card b{display:block;font-size:21px;margin-top:4px}
+.card.r{border-top-color:#c0392b}.card.g{border-top-color:#1e8449}.card.a{border-top-color:#d68910}
+.box{background:#fff;border:1px solid var(--line);border-radius:9px;overflow:hidden;margin-bottom:14px}
+.barra{display:flex;gap:8px;align-items:center;padding:10px 12px;border-bottom:1px solid var(--line);background:#f8fafc;flex-wrap:wrap}
+.barra input{border:1px solid var(--line);border-radius:6px;padding:7px 10px;font:inherit;font-size:13px;min-width:240px}
+.rolagem{max-height:70vh;overflow:auto}
+table{width:100%;border-collapse:collapse;font-size:12px}
+th{background:#0f2744;color:#fff;text-align:left;padding:8px;font-size:10.5px;text-transform:uppercase;position:sticky;top:0;white-space:nowrap}
+td{padding:6px 8px;border-bottom:1px solid #eef1f6;white-space:nowrap}
+td.n{text-align:right;font-variant-numeric:tabular-nums}
+tbody tr:hover td{background:#fdf6d8}
+.sub{color:var(--mut);font-size:13px}
+@media print{nav{display:none}.tab{display:block!important}.rolagem{max-height:none}}
+</style></head><body>
+<header><h1>Análise Geral de Preço de Venda – Claeck Supermercado</h1><p>Análise geral por loja · preço on-line, preço off-line, custo de reposição e custo da última compra · margem e markup</p></header>
+<nav id="nav">${abasNav.map(([id, rotulo], i) => `<button data-id="${id}" class="${i ? '' : 'on'}">${esc(rotulo)}</button>`).join('')}</nav>
+<main id="main"><section class="tab on" id="t-resumo">${resumoHtml}</section>${secoesHtml}</main>
+<script>
+document.getElementById('nav').addEventListener('click', (ev)=>{
+  const b = ev.target.closest('button'); if(!b) return;
+  document.querySelectorAll('#nav button').forEach(x=>x.classList.toggle('on', x===b));
+  document.querySelectorAll('.tab').forEach(s=>s.classList.toggle('on', s.id==='t-'+b.dataset.id));
+});
+document.querySelectorAll('[data-busca]').forEach((input)=>{
+  input.addEventListener('input', ()=>{
+    const termo = input.value.toLowerCase();
+    const secao = input.closest('section');
+    secao.querySelectorAll('tbody tr').forEach((tr)=>{
+      tr.style.display = tr.textContent.toLowerCase().includes(termo) ? '' : 'none';
+    });
+  });
+});
+</script></body></html>`;
+}
+
+function base64Bytes(bytes) {
+  let binario = '';
+  const bloco = 8192;
+  for (let i = 0; i < bytes.length; i += bloco) {
+    binario += String.fromCharCode.apply(null, bytes.subarray(i, i + bloco));
+  }
+  return btoa(binario);
+}
+
+async function publicarArquivoTemporario(base64, nome) {
+  const token = await obterTokenPublicacao();
+  const resposta = await fetch(
+    `https://api.github.com/repos/${REPO_TEMP}/contents/${nome}`, {
+      method: 'PUT',
+      headers: {
+        Authorization: `Bearer ${token}`,
+        Accept: 'application/vnd.github+json',
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        message: `Relatório ${nome}`,
+        content: base64,
+      }),
+    });
+
+  if (!resposta.ok) {
+    const erro = await resposta.json().catch(() => ({}));
+    throw new Error(erro.message || `GitHub ${resposta.status}`);
+  }
+
+  return `${URL_TEMP}/${nome}`;
+}
+
+async function gerarAnaliseGeralPrecosHTML() {
+  const botao = document.getElementById('analise-geral-html');
+  if (!botao) return;
+  const rotulo = botao.textContent;
+  botao.disabled = true;
+  botao.textContent = 'Gerando…';
+
+  try {
+    const { porLoja, resumo } = await coletarDadosPrecosGerais();
+    const analise = analisarPrecosGerais(porLoja);
+    const html = montarHtmlAnaliseGeralPrecos(porLoja, resumo, analise);
+    const link = await publicarTemporario(html, 'analise-geral-preco-venda');
+    await esperarPublicacao(link);
+    ui.toast('Relatório publicado: ' + link);
+    window.open(link, '_blank');
+  } catch (erro) {
+    console.error(erro);
+    ui.toast('Não foi possível gerar o relatório (' + erro.message + ').', 'erro');
+  } finally {
+    botao.disabled = false;
+    botao.textContent = rotulo;
+  }
+}
+
+async function gerarAnaliseGeralPrecosExcel() {
+  const botao = document.getElementById('analise-geral-excel');
+  if (!botao) return;
+  const rotulo = botao.textContent;
+  botao.disabled = true;
+  botao.textContent = 'Gerando…';
+
+  try {
+    const { porLoja, resumo } = await coletarDadosPrecosGerais();
+    const analise = analisarPrecosGerais(porLoja);
+
+    const XLSX = await import('https://cdn.sheetjs.com/xlsx-0.20.3/package/xlsx.mjs');
+    const livro = XLSX.utils.book_new();
+    const r2 = (v) => (v == null || Number.isNaN(Number(v)) ? 0 : Number(Number(v).toFixed(2)));
+    const r3 = (v) => (v == null || Number.isNaN(Number(v)) ? 0 : Number(Number(v).toFixed(3)));
+
+    const todos = [];
+    Object.keys(porLoja).forEach((loja) => {
+      (porLoja[loja] || []).forEach((l) => {
+        todos.push([loja, l[0], l[10] || '', l[1], l[2], r3(l[3]), r2(l[4]), r2(l[5]), r2(l[6]), r2(l[7]), r2(l[8]), r2(l[9])]);
+      });
+    });
+
+    const cabDados = ['Loja', 'SKU', 'EAN', 'Descrição', 'Un.', 'Estoque', 'Preço On-Line', 'Preço Off-Line', 'Custo Reposição', 'Custo Últ. Compra', '% Margem', '% Markup'];
+    const planDados = XLSX.utils.aoa_to_sheet([cabDados].concat(todos));
+    planDados['!freeze'] = { xSplit: 0, ySplit: 1 };
+    planDados['!autofilter'] = { ref: `A1:L${todos.length + 1}` };
+    XLSX.utils.book_append_sheet(livro, planDados, 'Dados');
+
+    const resumoLinhas = [
+      ['Análise Geral de Preço de Venda — Claeck Supermercado'],
+      ['Gerado em', analise.geradoEm],
+      [],
+      ['Produtos analisados', analise.totais.itens],
+      ['Com preço', analise.totais.comPreco],
+      ['Com custo', analise.totais.comCusto],
+      ['Com estoque positivo', analise.totais.comEstoquePos],
+      ['Estoque a preço de venda (R$)', r2(analise.totais.valorEstoqueVenda)],
+      ['Estoque a custo (R$)', r2(analise.totais.valorEstoqueCusto)],
+      ['Margem ponderada do estoque (%)', r2(analise.totais.margemPonderada)],
+      ['Prejuízo em estoque (R$)', r2(analise.totais.prejuizoEstoque)],
+      [],
+      ['Distribuição de margem'],
+      ['Faixa', 'Itens'],
+      ['Prejuízo', analise.distribuicao.prejuizo],
+      ['0 a < 10%', analise.distribuicao['0-10']],
+      ['10 a < 20%', analise.distribuicao['10-20']],
+      ['20 a < 30%', analise.distribuicao['20-30']],
+      ['30 a < 50%', analise.distribuicao['30-50']],
+      ['>= 50%', analise.distribuicao['>=50']],
+      ['Sem preço', analise.distribuicao.semPreco],
+      ['Sem custo', analise.distribuicao.semCusto],
+      [],
+      ['Por loja'],
+      ['Loja', 'Itens', 'Sem preço', 'Margem negativa', 'Estoque a venda (R$)', 'Estoque a custo (R$)', 'Margem média (%)'],
+    ].concat(resumo.map((r) => [r.loja, r.itens, r.semPreco, r.margemNegativa, r2(r.vendaPotencial), r2(r.custoTotal), r2(r.margemMedia)]));
+    const planResumo = XLSX.utils.aoa_to_sheet(resumoLinhas);
+    XLSX.utils.book_append_sheet(livro, planResumo, 'Resumo');
+
+    const abasListas = [
+      ['Prejuizo', analise.listas.prejuizo, ['Loja', 'SKU', 'EAN', 'Descrição', 'Un.', 'Estoque', 'Preço', 'Custo Reposição', 'Custo Últ. Compra', '% Margem', '% Markup', 'Prejuízo / un. (R$)', 'Prejuízo em estoque (R$)', (l) => [l.loja, l.sku, l.ean, l.descricao, l.unidade, r3(l.estoque), r2(l.preco), r2(l.custoReposicao), r2(l.custoCompra), r2(l.margem), r2(l.markup), r2(l.prejuizoUnidade), r2(l.prejuizoEstoque)]]],
+      ['Preco_Zerado', analise.listas.precoZerado, ['Loja', 'SKU', 'EAN', 'Descrição', 'Un.', 'Estoque', 'Custo Reposição', 'Custo Últ. Compra', 'Valor em estoque (custo R$)', (l) => [l.loja, l.sku, l.ean, l.descricao, l.unidade, r3(l.estoque), r2(l.custoReposicao), r2(l.custoCompra), r2(l.valorEstoqueCusto)]]],
+      ['Sem_Custo', analise.listas.semCusto, ['Loja', 'SKU', 'EAN', 'Descrição', 'Un.', 'Estoque', 'Preço', 'Custo Reposição', '% Margem', '% Markup', (l) => [l.loja, l.sku, l.ean, l.descricao, l.unidade, r3(l.estoque), r2(l.preco), r2(l.custoReposicao), r2(l.margem), r2(l.markup)]]],
+      ['Margem_Baixa', analise.listas.margemBaixa, ['Loja', 'SKU', 'EAN', 'Descrição', 'Un.', 'Estoque', 'Preço', 'Custo Reposição', 'Custo Últ. Compra', '% Margem', '% Markup', 'Preço-alvo 25% (R$)', 'Preço-alvo 30% (R$)', 'Ganho / un. a 25% (R$)', 'Ganho em estoque a 25% (R$)', (l) => [l.loja, l.sku, l.ean, l.descricao, l.unidade, r3(l.estoque), r2(l.preco), r2(l.custoReposicao), r2(l.custoCompra), r2(l.margem), r2(l.markup), r2(l.precoAlvo25), r2(l.precoAlvo30), r2(l.ganhoUnidade25), r2(l.ganhoEstoque25)]]],
+      ['Custo_Subindo', analise.listas.custoSubindo, ['Loja', 'SKU', 'EAN', 'Descrição', 'Un.', 'Estoque', 'Preço', 'Custo Reposição', 'Custo Últ. Compra', '% Margem', 'Variação do custo (%)', '% Margem (reposição)', (l) => [l.loja, l.sku, l.ean, l.descricao, l.unidade, r3(l.estoque), r2(l.preco), r2(l.custoReposicao), r2(l.custoCompra), r2(l.margem), r2(l.variacaoCustoPct), r2(l.margemReposicao)]]],
+      ['Divergencia_Lojas', analise.listas.divergencia, ['SKU', 'EAN', 'Descrição', 'Un.', 'Menor preço (R$)', 'Maior preço (R$)', 'Amplitude (R$)', 'Amplitude (%)', 'Melhor margem (%)', 'Loja da melhor margem', 'Preços por loja', (l) => [l.sku, l.ean, l.descricao, l.unidade, r2(l.menorPreco), r2(l.maiorPreco), r2(l.amplitude), r2(l.amplitudePct), r2(l.melhorMargem), l.lojaMelhorMargem, l.lojasPrecos]]],
+      ['Margem_Alta', analise.listas.margemAlta, ['Loja', 'SKU', 'EAN', 'Descrição', 'Un.', 'Estoque', 'Preço', 'Custo Reposição', 'Custo Últ. Compra', '% Margem', '% Markup', 'Valor em estoque (venda R$)', (l) => [l.loja, l.sku, l.ean, l.descricao, l.unidade, r3(l.estoque), r2(l.preco), r2(l.custoReposicao), r2(l.custoCompra), r2(l.margem), r2(l.markup), r2(l.valorEstoqueVenda)]]],
+      ['Estoque_Negativo', analise.listas.estoqueNegativo, ['Loja', 'SKU', 'EAN', 'Descrição', 'Un.', 'Estoque', 'Preço', 'Custo Reposição', 'Custo Últ. Compra', '% Margem', '% Markup', (l) => [l.loja, l.sku, l.ean, l.descricao, l.unidade, r3(l.estoque), r2(l.preco), r2(l.custoReposicao), r2(l.custoCompra), r2(l.margem), r2(l.markup)]]],
+    ];
+    abasListas.forEach(([nome, lista, defs]) => {
+      const cab = defs.slice(0, -1);
+      const fn = defs[defs.length - 1];
+      const plan = XLSX.utils.aoa_to_sheet([cab].concat(lista.map(fn)));
+      plan['!freeze'] = { xSplit: 0, ySplit: 1 };
+      if (lista.length) {
+        const col = String.fromCharCode(64 + cab.length);
+        plan['!autofilter'] = { ref: `A1:${col}${lista.length + 1}` };
+      }
+      XLSX.utils.book_append_sheet(livro, plan, nome);
+    });
+
+    // Resumo precisa ficar como primeira aba: reordena as abas.
+    livro.SheetNames = ['Resumo'].concat(livro.SheetNames.filter((n) => n !== 'Resumo'));
+
+    const bytes = XLSX.write(livro, { bookType: 'xlsx', type: 'array' });
+    const nome = `analise-geral-preco-venda-${carimboData()}.xlsx`;
+
+    try {
+      const link = await publicarArquivoTemporario(base64Bytes(new Uint8Array(bytes)), nome);
+      await esperarPublicacao(link);
+      const alvo = document.getElementById('analise-geral-link');
+      if (alvo) alvo.innerHTML = `Excel publicado: <a href="${link}" target="_blank" rel="noopener">${link}</a>`;
+      ui.toast('Excel publicado: ' + link);
+      const a = document.createElement('a');
+      a.href = link;
+      a.download = nome;
+      a.target = '_blank';
+      a.rel = 'noopener';
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+    } catch (erro) {
+      console.error(erro);
+      ui.toast('Não foi possível publicar o Excel (' + erro.message + '). Baixando o arquivo localmente.', 'erro');
+      const blob = new Blob([bytes], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = nome;
+      a.click();
+      URL.revokeObjectURL(url);
+    }
+  } finally {
+    botao.disabled = false;
+    botao.textContent = rotulo;
+  }
+}
+
 
 function montarHtmlPrecos(porLoja, resumo) {
   const dados = JSON.stringify({ porLoja, resumo }).replace(/</g, '\\u003c');
