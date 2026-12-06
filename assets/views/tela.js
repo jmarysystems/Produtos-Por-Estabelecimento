@@ -1,6 +1,6 @@
 // Produtos por estabelecimento: lojas, produtos vinculados e estoque.
-import { sb, listar, criar, atualizar, excluir } from '../api.js?v=20261205e';
-import * as ui from '../ui.js?v=20261205e';
+import { sb, listar, criar, atualizar, excluir } from '../api.js?v=20261205f';
+import * as ui from '../ui.js?v=20261205f';
 
 const TAMANHO = 100;
 
@@ -43,6 +43,23 @@ function preencherTotais(corpo, totais) {
   definir('tot-margem', totais.margem, 2);
   definir('tot-markup', totais.markup, 2);
   definir('tot-preco-medio', totais.precoMedio, 2);
+}
+
+
+/** Últimos custos conhecidos na Análise de Preço de Venda. */
+async function custosDaAnalise(lojaId, produtoId) {
+  const { data } = await sb.from('preco_analises')
+    .select('custo_atual, custo_gerencial, data')
+    .eq('loja_id', lojaId)
+    .eq('produto_id', produtoId)
+    .order('data', { ascending: false })
+    .limit(1)
+    .maybeSingle();
+
+  return {
+    ultimaCompra: Number(data?.custo_atual) || 0,
+    reposicao: Number(data?.custo_gerencial) || 0,
+  };
 }
 
 export async function render(raiz, ctx) {
@@ -143,7 +160,7 @@ export async function render(raiz, ctx) {
 
   function consulta(offset) {
     let q = sb.from('produto_por_estabelecimento')
-      .select('id, estoque, preco_online, preco_offline, produtos!inner(id, sku, ean, descricao, unidade)',
+      .select('id, estoque, preco_online, preco_offline, custo_reposicao, custo_ultima_compra, produtos!inner(id, sku, ean, descricao, unidade)',
         { count: 'exact' })
       .eq('loja_id', atual.id);
 
@@ -262,6 +279,12 @@ export async function render(raiz, ctx) {
                 <label class="campo"><span>Preço Off-Line (R$)</span>
                   <input id="preco-offline" type="number" step="0.01"
                          value="${vinculo.preco_offline ?? 0}"></label>
+                <label class="campo"><span>Custo de Reposição (R$)</span>
+                  <input id="custo-reposicao" type="number" step="0.01"
+                         value="${vinculo.custo_reposicao ?? 0}"></label>
+                <label class="campo"><span>Custo Última Compra (R$)</span>
+                  <input id="custo-compra" type="number" step="0.01"
+                         value="${vinculo.custo_ultima_compra ?? 0}"></label>
               </div>
               <div class="grade grade-2" style="margin-top:12px;padding-top:12px;border-top:1px dashed #cbd5e1">
                 <label class="campo"><span>Quantidade Total Vendida</span>
@@ -429,6 +452,21 @@ export async function render(raiz, ctx) {
           totaisDoProduto(atual.id, produtoId)
             .then((totais) => preencherTotais(corpo, totais))
             .catch(() => {});
+
+          const campoReposicao = corpo.querySelector('#custo-reposicao');
+          const campoCompra = corpo.querySelector('#custo-compra');
+
+          if (campoReposicao && campoCompra
+            && !Number(campoReposicao.value) && !Number(campoCompra.value)) {
+            custosDaAnalise(atual.id, produtoId).then((custos) => {
+              if (!Number(campoReposicao.value)) {
+                campoReposicao.value = custos.reposicao.toFixed(2);
+              }
+              if (!Number(campoCompra.value)) {
+                campoCompra.value = custos.ultimaCompra.toFixed(2);
+              }
+            }).catch(() => {});
+          }
         };
 
         corpo.querySelector('#ano').addEventListener('change', carregarMes);
@@ -440,6 +478,8 @@ export async function render(raiz, ctx) {
           const estoque = Number(corpo.querySelector('#estoque').value) || 0;
           const precoOnline = Number(corpo.querySelector('#preco-online').value) || 0;
           const precoOffline = Number(corpo.querySelector('#preco-offline').value) || 0;
+          const custoReposicao = Number(corpo.querySelector('#custo-reposicao').value) || 0;
+          const custoCompra = Number(corpo.querySelector('#custo-compra').value) || 0;
           const ano = Number(corpo.querySelector('#ano').value) || anoAtual;
           const mes = Number(corpo.querySelector('#mes').value) || mesAtual;
           const quantidade = Number(corpo.querySelector('#quantidade-vendida').value) || 0;
@@ -453,6 +493,8 @@ export async function render(raiz, ctx) {
               quantidade_vendida: quantidade,
               preco_online: precoOnline,
               preco_offline: precoOffline,
+              custo_reposicao: custoReposicao,
+              custo_ultima_compra: custoCompra,
               atualizado_em: new Date().toISOString(),
             });
 
@@ -575,6 +617,10 @@ export async function render(raiz, ctx) {
               <input id="novo-preco-online" type="number" step="0.01" value="0"></label>
             <label class="campo"><span>Preço Off-Line (R$)</span>
               <input id="novo-preco-offline" type="number" step="0.01" value="0"></label>
+            <label class="campo"><span>Custo de Reposição (R$)</span>
+              <input id="novo-custo-reposicao" type="number" step="0.01" value="0"></label>
+            <label class="campo"><span>Custo Última Compra (R$)</span>
+              <input id="novo-custo-compra" type="number" step="0.01" value="0"></label>
           </div>
           <div class="grade grade-2" style="margin-top:12px;padding-top:12px;border-top:1px dashed #cbd5e1">
             <label class="campo"><span>Quantidade Total Vendida</span>
@@ -754,6 +800,17 @@ export async function render(raiz, ctx) {
               totaisDoProduto(atual.id, escolhido.id)
                 .then((totais) => preencherTotais(corpo, totais))
                 .catch(() => {});
+
+              custosDaAnalise(atual.id, escolhido.id).then((custos) => {
+                const reposicao = corpo.querySelector('#novo-custo-reposicao');
+                const compra = corpo.querySelector('#novo-custo-compra');
+                if (reposicao && !Number(reposicao.value)) {
+                  reposicao.value = custos.reposicao.toFixed(2);
+                }
+                if (compra && !Number(compra.value)) {
+                  compra.value = custos.ultimaCompra.toFixed(2);
+                }
+              }).catch(() => {});
             }
           });
         }
@@ -790,6 +847,8 @@ export async function render(raiz, ctx) {
           estoque: Number(corpo.querySelector('#estoque').value) || 0,
           preco_online: Number(corpo.querySelector('#novo-preco-online').value) || 0,
           preco_offline: Number(corpo.querySelector('#novo-preco-offline').value) || 0,
+          custo_reposicao: Number(corpo.querySelector('#novo-custo-reposicao').value) || 0,
+          custo_ultima_compra: Number(corpo.querySelector('#novo-custo-compra').value) || 0,
           ano: anoInformado,
           mes: mesInformado,
           quantidade_vendida: quantidade,
