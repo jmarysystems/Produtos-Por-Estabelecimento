@@ -1,7 +1,7 @@
 // Estoque Atual e Quantidade Vendida por Mês por Estabelecimento.
-import { sb, sessao, meuPerfil, entrar, sair } from './api.js?v=20261205f';
-import { SISTEMA } from './config.js?v=20261205f';
-import * as ui from './ui.js?v=20261205f';
+import { sb, sessao, meuPerfil, entrar, sair } from './api.js?v=20261205g';
+import { SISTEMA } from './config.js?v=20261205g';
+import * as ui from './ui.js?v=20261205g';
 
 const app = document.getElementById('app');
 const MESES = ['Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho',
@@ -131,6 +131,8 @@ function desenharTela() {
                 Análise de Ruptura e Transferência(Ativos) - Curva A</button>
               <button type="button" class="botao-pequeno" id="espaco-saudavel">
                 Sugestão do Encarte Espaço Saudável</button>
+              <button type="button" class="botao-pequeno" id="analise-precos">
+                Análise de Preço de Venda</button>
             </div>
             <p class="sub" style="margin:8px 2px 0">
               Os relatórios são publicados no GitHub e abrem em uma nova aba,
@@ -249,6 +251,250 @@ function desenharTela() {
     () => gerarRupturas(true));
   document.getElementById('espaco-saudavel').addEventListener('click',
     gerarEspacoSaudavel);
+  document.getElementById('analise-precos').addEventListener('click',
+    () => analiseDePrecos());
+}
+
+
+// --------------------------------------------------------- Análise de Preço de Venda
+async function analiseDePrecos() {
+  const botao = document.getElementById('analise-precos');
+  if (!botao) return;
+
+  const rotulo = botao.textContent;
+  botao.disabled = true;
+  botao.textContent = 'Gerando…';
+
+  try {
+    const { data: lojasLista } = await sb.from('arm_lojas')
+      .select('id, nome').order('nome');
+
+    const porLoja = {};
+    const resumo = [];
+
+    for (const loja of lojasLista || []) {
+      const registros = await paginar(() => sb
+        .from('produto_por_estabelecimento')
+        .select('estoque, preco_online, preco_offline, custo_reposicao, '
+          + 'custo_ultima_compra, produtos!inner(sku, descricao, unidade, ativo)')
+        .eq('loja_id', loja.id)
+        .eq('produtos.ativo', true)
+        .or('preco_online.gt.0,custo_ultima_compra.gt.0,custo_reposicao.gt.0'));
+
+      const linhas = registros.map((r) => {
+        const p = r.produtos || {};
+        const preco = Number(r.preco_online) || 0;
+        const custoCompra = Number(r.custo_ultima_compra) || 0;
+        const custoReposicao = Number(r.custo_reposicao) || 0;
+        const custo = custoCompra || custoReposicao;
+
+        const margem = preco ? ((preco - custo) / preco) * 100 : 0;
+        const markup = custo ? ((preco - custo) / custo) * 100 : 0;
+
+        return [
+          p.sku || '',
+          p.descricao || '',
+          p.unidade || '',
+          Number(r.estoque) || 0,
+          preco,
+          Number(r.preco_offline) || 0,
+          custoReposicao,
+          custoCompra,
+          Number(margem.toFixed(2)),
+          Number(markup.toFixed(2)),
+        ];
+      });
+
+      porLoja[loja.nome] = linhas;
+
+      const vendaPotencial = linhas.reduce(
+        (s, l) => s + (l[3] > 0 ? l[3] * l[4] : 0), 0);
+      const custoTotal = linhas.reduce(
+        (s, l) => s + (l[3] > 0 ? l[3] * l[7] : 0), 0);
+
+      resumo.push({
+        loja: loja.nome,
+        itens: linhas.length,
+        semPreco: linhas.filter((l) => !l[4]).length,
+        margemNegativa: linhas.filter((l) => l[4] > 0 && l[8] < 0).length,
+        vendaPotencial,
+        custoTotal,
+        margemMedia: vendaPotencial
+          ? ((vendaPotencial - custoTotal) / vendaPotencial) * 100 : 0,
+      });
+    }
+
+    const html = montarHtmlPrecos(porLoja, resumo);
+    const link = await publicarTemporario(html, 'precos');
+    await esperarPublicacao(link);
+    ui.toast('Relatório publicado: ' + link);
+    window.open(link, '_blank');
+  } catch (erro) {
+    console.error(erro);
+    ui.toast('Não foi possível gerar o relatório (' + erro.message + ').', 'erro');
+  } finally {
+    botao.disabled = false;
+    botao.textContent = rotulo;
+  }
+}
+
+function montarHtmlPrecos(porLoja, resumo) {
+  const dados = JSON.stringify({ porLoja, resumo }).replace(/</g, '\\u003c');
+
+  return `<!doctype html>
+<html lang="pt-BR"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Análise de Preço de Venda – Claeck Supermercado</title>
+<style>
+:root{--navy:#14284b;--blue:#2f5fa7;--line:#d7deea;--bg:#eef2f7;--mut:#5b6579}
+*{box-sizing:border-box}
+body{margin:0;font-family:"Segoe UI",Arial,sans-serif;background:var(--bg);color:#1d2433}
+header{background:linear-gradient(90deg,var(--navy),var(--blue));color:#fff;padding:16px 24px}
+header h1{margin:0;font-size:19px}
+header p{margin:4px 0 0;font-size:12px;opacity:.85}
+nav{display:flex;gap:6px;flex-wrap:wrap;background:#fff;border-bottom:1px solid var(--line);
+  padding:8px 20px;position:sticky;top:0;z-index:5}
+nav button{border:1px solid var(--line);background:#fff;border-radius:7px;padding:8px 14px;
+  font:inherit;font-size:13px;cursor:pointer}
+nav button.on{background:var(--navy);color:#fff;border-color:var(--navy);font-weight:600}
+main{padding:16px 20px 40px;max-width:1700px;margin:auto}
+.tab{display:none}.tab.on{display:block}
+.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px;margin-bottom:14px}
+.card{background:#fff;border:1px solid var(--line);border-top:3px solid var(--blue);
+  border-radius:8px;padding:12px 14px}
+.card small{color:var(--mut);font-size:12px}
+.card b{display:block;font-size:21px;margin-top:4px}
+.card.r{border-top-color:#c0392b}.card.g{border-top-color:#1e8449}
+.card.a{border-top-color:#d68910}
+.box{background:#fff;border:1px solid var(--line);border-radius:9px;overflow:hidden}
+.barra{display:flex;gap:8px;align-items:center;padding:10px 12px;
+  border-bottom:1px solid var(--line);background:#f8fafc;flex-wrap:wrap}
+.barra input{border:1px solid var(--line);border-radius:6px;padding:7px 10px;
+  font:inherit;font-size:13px;min-width:240px}
+.barra button{border:1px solid var(--line);background:#fff;border-radius:6px;
+  padding:7px 12px;font:inherit;font-size:13px;cursor:pointer}
+.rolagem{max-height:70vh;overflow:auto}
+table{width:100%;border-collapse:collapse;font-size:12px}
+th{background:#0f2744;color:#fff;text-align:left;padding:8px;font-size:10.5px;
+  text-transform:uppercase;position:sticky;top:0;white-space:nowrap}
+td{padding:6px 8px;border-bottom:1px solid #eef1f6;white-space:nowrap}
+td.n{text-align:right;font-variant-numeric:tabular-nums}
+tbody tr:hover td{background:#fdf6d8}
+.pos{color:#1e8449;font-weight:600}.neg{color:#c0392b;font-weight:600}
+@media print{nav{display:none}.tab{display:block!important}.rolagem{max-height:none}}
+</style></head><body>
+<header>
+  <h1>Análise de Preço de Venda – Claeck Supermercado</h1>
+  <p>Produtos por estabelecimento · preço on-line, preço off-line, custo de reposição
+     e custo da última compra</p>
+</header>
+<nav id="nav"></nav>
+<main id="main"></main>
+<script>
+const D = ${dados};
+
+const nf = (v,d=2) => Number(v||0).toLocaleString('pt-BR',
+  {minimumFractionDigits:d,maximumFractionDigits:d});
+const mi = (v) => Number(v||0).toLocaleString('pt-BR',{maximumFractionDigits:0});
+
+const abas = [['resumo','Resumo']].concat(Object.keys(D.porLoja).map(
+  (nome,i)=>['l'+i, nome.replace(' - ', ' · ')]));
+
+const nav = document.getElementById('nav');
+const main = document.getElementById('main');
+abas.forEach(([id,rotulo],i)=>{
+  nav.insertAdjacentHTML('beforeend',
+    '<button data-id="'+id+'" class="'+(i?'':'on')+'">'+rotulo+'</button>');
+  main.insertAdjacentHTML('beforeend',
+    '<section class="tab '+(i?'':'on')+'" id="t-'+id+'"></section>');
+});
+nav.addEventListener('click', (ev)=>{
+  const b = ev.target.closest('button'); if(!b) return;
+  nav.querySelectorAll('button').forEach(x=>x.classList.toggle('on', x===b));
+  document.querySelectorAll('.tab').forEach(
+    s=>s.classList.toggle('on', s.id==='t-'+b.dataset.id));
+});
+
+const totItens = D.resumo.reduce((s,r)=>s+r.itens,0);
+const totVenda = D.resumo.reduce((s,r)=>s+r.vendaPotencial,0);
+const totCusto = D.resumo.reduce((s,r)=>s+r.custoTotal,0);
+const totSem = D.resumo.reduce((s,r)=>s+r.semPreco,0);
+const totNeg = D.resumo.reduce((s,r)=>s+r.margemNegativa,0);
+
+document.getElementById('t-resumo').innerHTML =
+  '<div class="cards">'
+  + '<div class="card"><small>Produtos analisados</small><b>'+mi(totItens)+'</b></div>'
+  + '<div class="card"><small>Estoque a preço de venda</small><b>R$ '+nf(totVenda)+'</b></div>'
+  + '<div class="card"><small>Estoque a custo</small><b>R$ '+nf(totCusto)+'</b></div>'
+  + '<div class="card g"><small>Margem média</small><b>'
+    + nf(totVenda?((totVenda-totCusto)/totVenda)*100:0)+'%</b></div>'
+  + '<div class="card a"><small>Sem preço on-line</small><b>'+mi(totSem)+'</b></div>'
+  + '<div class="card r"><small>Com margem negativa</small><b>'+mi(totNeg)+'</b></div>'
+  + '</div>'
+  + '<div class="box"><table><thead><tr><th>Loja</th><th class="n">Itens</th>'
+  + '<th class="n">Sem preço</th><th class="n">Margem negativa</th>'
+  + '<th class="n">Estoque a venda</th><th class="n">Estoque a custo</th>'
+  + '<th class="n">Margem média</th></tr></thead><tbody>'
+  + D.resumo.map(r=>'<tr><td>'+r.loja+'</td><td class="n">'+mi(r.itens)+'</td>'
+    + '<td class="n">'+mi(r.semPreco)+'</td>'
+    + '<td class="n '+(r.margemNegativa?'neg':'')+'">'+mi(r.margemNegativa)+'</td>'
+    + '<td class="n">'+nf(r.vendaPotencial)+'</td>'
+    + '<td class="n">'+nf(r.custoTotal)+'</td>'
+    + '<td class="n">'+nf(r.margemMedia)+'%</td></tr>').join('')
+  + '</tbody></table></div>';
+
+Object.keys(D.porLoja).forEach((nome,i)=>{
+  const linhas = D.porLoja[nome];
+  const alvo = document.getElementById('t-l'+i);
+  alvo.innerHTML =
+    '<div class="box"><div class="barra">'
+    + '<input type="search" placeholder="Filtrar por SKU ou descrição" data-busca>'
+    + '<button type="button" data-csv>Exportar CSV</button>'
+    + '<button type="button" onclick="window.print()">Imprimir</button>'
+    + '<span class="sub" data-contagem></span></div>'
+    + '<div class="rolagem"><table><thead><tr>'
+    + '<th>SKU</th><th>Descrição</th><th>Un.</th><th class="n">Estoque</th>'
+    + '<th class="n">Preço On-Line</th><th class="n">Preço Off-Line</th>'
+    + '<th class="n">Custo Reposição</th><th class="n">Custo Últ. Compra</th>'
+    + '<th class="n">% Margem</th><th class="n">% Markup</th>'
+    + '</tr></thead><tbody></tbody></table></div></div>';
+
+  const corpo = alvo.querySelector('tbody');
+  const contagem = alvo.querySelector('[data-contagem]');
+  const busca = alvo.querySelector('[data-busca]');
+
+  const desenhar = (termo='') => {
+    const t = termo.toLowerCase();
+    const filtradas = t
+      ? linhas.filter(l => (l[0]+' '+l[1]).toLowerCase().includes(t))
+      : linhas;
+    contagem.textContent = filtradas.length + ' de ' + linhas.length + ' item(ns)';
+    corpo.innerHTML = filtradas.slice(0, 3000).map(l=>'<tr>'
+      + '<td class="mono">'+l[0]+'</td><td>'+l[1]+'</td><td>'+l[2]+'</td>'
+      + '<td class="n">'+nf(l[3],3)+'</td><td class="n">'+nf(l[4])+'</td>'
+      + '<td class="n">'+nf(l[5])+'</td><td class="n">'+nf(l[6])+'</td>'
+      + '<td class="n">'+nf(l[7])+'</td>'
+      + '<td class="n '+(l[8]<0?'neg':'')+'">'+nf(l[8])+'%</td>'
+      + '<td class="n '+(l[9]<0?'neg':'')+'">'+nf(l[9])+'%</td></tr>').join('');
+  };
+
+  desenhar();
+  busca.addEventListener('input', ()=>desenhar(busca.value));
+
+  alvo.querySelector('[data-csv]').addEventListener('click', ()=>{
+    const cab = ['SKU','Descricao','Unidade','Estoque','PrecoOnLine','PrecoOffLine',
+      'CustoReposicao','CustoUltimaCompra','Margem','Markup'];
+    const csv = [cab.join(';')].concat(linhas.map(l =>
+      [l[0], '"'+String(l[1]).replace(/"/g,'""')+'"', l[2], l[3], l[4], l[5],
+       l[6], l[7], l[8], l[9]].join(';')));
+    const blob = new Blob(['\ufeff'+csv.join('\n')], {type:'text/csv;charset=utf-8'});
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = 'precos-' + nome.replace(/[^a-z0-9]+/gi,'-').toLowerCase() + '.csv';
+    a.click();
+  });
+});
+</script></body></html>`;
 }
 
 function filtroAtivo(consulta) {
