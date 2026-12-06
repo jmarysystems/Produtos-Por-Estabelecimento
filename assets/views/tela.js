@@ -1,8 +1,49 @@
 // Produtos por estabelecimento: lojas, produtos vinculados e estoque.
-import { sb, listar, criar, atualizar, excluir } from '../api.js?v=20261205d';
-import * as ui from '../ui.js?v=20261205d';
+import { sb, listar, criar, atualizar, excluir } from '../api.js?v=20261205e';
+import * as ui from '../ui.js?v=20261205e';
 
 const TAMANHO = 100;
+
+
+/** Soma de todos os meses: quantidade, venda, lucro, custo e indicadores. */
+async function totaisDoProduto(lojaId, produtoId) {
+  const { data } = await sb.from('produto_vendas_mensais')
+    .select('quantidade, valor_venda, valor_lucro')
+    .eq('loja_id', lojaId)
+    .eq('produto_id', produtoId);
+
+  const linhas = data || [];
+  const qtd = linhas.reduce((s, l) => s + (Number(l.quantidade) || 0), 0);
+  const venda = linhas.reduce((s, l) => s + (Number(l.valor_venda) || 0), 0);
+  const lucro = linhas.reduce((s, l) => s + (Number(l.valor_lucro) || 0), 0);
+  const custo = venda - lucro;
+
+  return {
+    qtd,
+    venda,
+    lucro,
+    custo,
+    margem: venda ? (custo / venda) * 100 : 0,
+    markup: lucro ? (custo / lucro) * 100 : 0,
+    precoMedio: qtd ? venda / qtd : 0,
+  };
+}
+
+/** Preenche os campos de total no modal. */
+function preencherTotais(corpo, totais) {
+  const definir = (id, valor, decimais) => {
+    const campo = corpo.querySelector(`#${id}`);
+    if (campo) campo.value = (Number(valor) || 0).toFixed(decimais);
+  };
+
+  definir('tot-qtd', totais.qtd, 3);
+  definir('tot-venda', totais.venda, 2);
+  definir('tot-lucro', totais.lucro, 2);
+  definir('tot-custo', totais.custo, 2);
+  definir('tot-margem', totais.margem, 2);
+  definir('tot-markup', totais.markup, 2);
+  definir('tot-preco-medio', totais.precoMedio, 2);
+}
 
 export async function render(raiz, ctx) {
   ctx.setTitulo('Produtos por Estabelecimento');
@@ -209,10 +250,10 @@ export async function render(raiz, ctx) {
                 <label class="campo"><span>Estoque Atual</span>
                   <input id="estoque" type="number" step="0.001"
                          value="${vinculo.estoque ?? 0}" autofocus></label>
-                <label class="campo"><span>Venda Média Diária</span>
+                <label class="campo"><span>QTD Venda Média Diária</span>
                   <input id="media-diaria" type="number" step="0.001" value="0"
                          readonly style="background:#f1f5f9;font-weight:600"></label>
-                <label class="campo"><span>Venda Média Por Mês</span>
+                <label class="campo"><span>QTD Venda Média Por Mês</span>
                   <input id="media-mensal" type="number" step="0.001" value="0"
                          readonly style="background:#f1f5f9;font-weight:600"></label>
                 <label class="campo"><span>Preço On-Line (R$)</span>
@@ -221,6 +262,29 @@ export async function render(raiz, ctx) {
                 <label class="campo"><span>Preço Off-Line (R$)</span>
                   <input id="preco-offline" type="number" step="0.01"
                          value="${vinculo.preco_offline ?? 0}"></label>
+              </div>
+              <div class="grade grade-2" style="margin-top:12px;padding-top:12px;border-top:1px dashed #cbd5e1">
+                <label class="campo"><span>Quantidade Total Vendida</span>
+                  <input id="tot-qtd" type="number" step="0.001" value="0" readonly
+                         style="background:#f1f5f9;font-weight:600"></label>
+                <label class="campo"><span>Valor Total Venda (R$)</span>
+                  <input id="tot-venda" type="number" step="0.01" value="0" readonly
+                         style="background:#f1f5f9;font-weight:600"></label>
+                <label class="campo"><span>Valor Total Lucro (R$)</span>
+                  <input id="tot-lucro" type="number" step="0.01" value="0" readonly
+                         style="background:#f1f5f9;font-weight:600"></label>
+                <label class="campo"><span>Valor Total Custo (R$)</span>
+                  <input id="tot-custo" type="number" step="0.01" value="0" readonly
+                         style="background:#f1f5f9;font-weight:600"></label>
+                <label class="campo"><span>% MARGEM Total</span>
+                  <input id="tot-margem" type="number" step="0.01" value="0" readonly
+                         style="background:#f1f5f9;font-weight:600"></label>
+                <label class="campo"><span>% MARKUP Total</span>
+                  <input id="tot-markup" type="number" step="0.01" value="0" readonly
+                         style="background:#f1f5f9;font-weight:600"></label>
+                <label class="campo"><span>Preço Médio Venda Total (R$)</span>
+                  <input id="tot-preco-medio" type="number" step="0.01" value="0" readonly
+                         style="background:#f1f5f9;font-weight:600"></label>
               </div>
             </div>
 
@@ -361,6 +425,10 @@ export async function render(raiz, ctx) {
           campoVenda.value = data?.valor_venda ?? 0;
           campoLucro.value = data?.valor_lucro ?? 0;
           recalcular();
+
+          totaisDoProduto(atual.id, produtoId)
+            .then((totais) => preencherTotais(corpo, totais))
+            .catch(() => {});
         };
 
         corpo.querySelector('#ano').addEventListener('change', carregarMes);
@@ -497,16 +565,39 @@ export async function render(raiz, ctx) {
           <div class="grade grade-2" style="margin-top:10px">
             <label class="campo"><span>Estoque Atual</span>
               <input id="estoque" type="number" step="0.001" value="0"></label>
-            <label class="campo"><span>Venda Média Diária</span>
+            <label class="campo"><span>QTD Venda Média Diária</span>
               <input id="media-diaria" type="number" step="0.001" value="0"
                      readonly style="background:#f1f5f9;font-weight:600"></label>
-            <label class="campo"><span>Venda Média Por Mês</span>
+            <label class="campo"><span>QTD Venda Média Por Mês</span>
               <input id="media-mensal" type="number" step="0.001" value="0"
                      readonly style="background:#f1f5f9;font-weight:600"></label>
             <label class="campo"><span>Preço On-Line (R$)</span>
               <input id="novo-preco-online" type="number" step="0.01" value="0"></label>
             <label class="campo"><span>Preço Off-Line (R$)</span>
               <input id="novo-preco-offline" type="number" step="0.01" value="0"></label>
+          </div>
+          <div class="grade grade-2" style="margin-top:12px;padding-top:12px;border-top:1px dashed #cbd5e1">
+            <label class="campo"><span>Quantidade Total Vendida</span>
+              <input id="tot-qtd" type="number" step="0.001" value="0" readonly
+                     style="background:#f1f5f9;font-weight:600"></label>
+            <label class="campo"><span>Valor Total Venda (R$)</span>
+              <input id="tot-venda" type="number" step="0.01" value="0" readonly
+                     style="background:#f1f5f9;font-weight:600"></label>
+            <label class="campo"><span>Valor Total Lucro (R$)</span>
+              <input id="tot-lucro" type="number" step="0.01" value="0" readonly
+                     style="background:#f1f5f9;font-weight:600"></label>
+            <label class="campo"><span>Valor Total Custo (R$)</span>
+              <input id="tot-custo" type="number" step="0.01" value="0" readonly
+                     style="background:#f1f5f9;font-weight:600"></label>
+            <label class="campo"><span>% MARGEM Total</span>
+              <input id="tot-margem" type="number" step="0.01" value="0" readonly
+                     style="background:#f1f5f9;font-weight:600"></label>
+            <label class="campo"><span>% MARKUP Total</span>
+              <input id="tot-markup" type="number" step="0.01" value="0" readonly
+                     style="background:#f1f5f9;font-weight:600"></label>
+            <label class="campo"><span>Preço Médio Venda Total (R$)</span>
+              <input id="tot-preco-medio" type="number" step="0.01" value="0" readonly
+                     style="background:#f1f5f9;font-weight:600"></label>
           </div>
         </div>
 
@@ -658,7 +749,12 @@ export async function render(raiz, ctx) {
               ? `<strong>Selecionado:</strong> ${ui.esc(escolhido.sku)} — ${ui.esc(escolhido.descricao)}`
               : '';
             botaoOk.disabled = !escolhido;
-            if (escolhido) calcularMedias(escolhido.id);
+            if (escolhido) {
+              calcularMedias(escolhido.id);
+              totaisDoProduto(atual.id, escolhido.id)
+                .then((totais) => preencherTotais(corpo, totais))
+                .catch(() => {});
+            }
           });
         }
       } catch (erro) {

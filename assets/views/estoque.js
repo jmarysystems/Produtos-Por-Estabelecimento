@@ -1,6 +1,6 @@
 // Estoque por estabelecimento: colunas de estoque por loja, ordenação e Excel.
-import { sb, listar, atualizar } from '../api.js?v=20261205d';
-import * as ui from '../ui.js?v=20261205d';
+import { sb, listar, atualizar } from '../api.js?v=20261205e';
+import * as ui from '../ui.js?v=20261205e';
 
 const TAMANHO = 100;
 const MAX_EXPORT = 30000;

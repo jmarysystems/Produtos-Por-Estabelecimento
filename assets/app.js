@@ -1,9 +1,9 @@
 // Shell: login, layout e rota única.
-import { sb, sair, sessao, meuPerfil, entrar, minhasPermissoes } from './api.js?v=20261205d';
-import { SISTEMA } from './config.js?v=20261205d';
-import * as ui from './ui.js?v=20261205d';
-import * as estoque from './views/estoque.js?v=20261205d';
-import * as tela from './views/tela.js?v=20261205d';
+import { sb, sair, sessao, meuPerfil, entrar, minhasPermissoes } from './api.js?v=20261205e';
+import { SISTEMA } from './config.js?v=20261205e';
+import * as ui from './ui.js?v=20261205e';
+import * as estoque from './views/estoque.js?v=20261205e';
+import * as tela from './views/tela.js?v=20261205e';
 
 const app = document.getElementById('app');
 let perfil = null;
