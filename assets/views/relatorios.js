@@ -191,7 +191,7 @@ function statusCob(cob) {
 }
 
 function qtdCompra(estoque, mediaDiaria, unidade) {
-  const alvo = mediaDiaria * 30 - estoque;
+  const alvo = mediaDiaria * 10 - estoque;
   if (alvo <= 0) return 0;
   if (unidade === 'UN') return Math.ceil(alvo);
   return Math.round(alvo * 1000) / 1000;
@@ -288,7 +288,7 @@ function analisarGiro(dados, meses) {
   for (const p of universo) {
     for (const [loja, lj] of Object.entries(p.lojas)) {
       if (!(lj.media_diaria > 0)) continue;
-      if (lj.cobertura === null || lj.cobertura >= 15) continue;
+      if (lj.cobertura === null || lj.cobertura >= 7) continue;
       const q = qtdCompra(lj.estoque, lj.media_diaria, p.unidade);
       let custo = null;
       if (lj.custo_reposicao != null && lj.custo_reposicao > 0) custo = lj.custo_reposicao;
@@ -317,7 +317,7 @@ function analisarGiro(dados, meses) {
     for (const [dn, d] of destinos) {
       for (const [on, o] of origens) {
         if (dn === on) continue;
-        const need = d.media_diaria * 15 - d.estoque;
+        const need = d.media_diaria * 10 - d.estoque;
         const surplus = o.estoque - o.media_diaria * 30;
         let q = Math.min(need, surplus);
         if (q <= 0) continue;
@@ -495,7 +495,7 @@ function montarHtmlAutoGiro(a, meta) {
       });
       lojasHtml += `</tbody></table>`;
     } else {
-      lojasHtml += `<p class="nota">Nenhum produto do top 10 com cobertura abaixo de 15 dias nesta loja.</p>`;
+      lojasHtml += `<p class="nota">Nenhum produto do top 10 com cobertura abaixo de 7 dias nesta loja.</p>`;
     }
     lojasHtml += `<h3>${lojaCurta(loja)} — transferências</h3>`;
     if (tin.length || tout.length) {
@@ -561,8 +561,8 @@ function montarHtmlAutoGiro(a, meta) {
   }
 
   // ---------- aba TOP 10 Compra
-  let compraHtml = `<p class="nota">Critério: produtos do top 10 por categoria com cobertura abaixo de 15 dias. `
-    + `Quantidade sugerida = o necessário para chegar a 30 dias de cobertura. Valor = quantidade × custo de reposição `
+  let compraHtml = `<p class="nota">Critério: produtos do top 10 por categoria com cobertura abaixo de 7 dias. `
+    + `Quantidade sugerida = o necessário para chegar a 10 dias de cobertura. Valor = quantidade × custo de reposição `
     + `(quando o custo é inválido, usa o preço on-line; sem custo válido o valor fica em branco). `
     + `Total de candidatos: <b>${a.n_compras}</b>, somando <b>${brReais(a.valor_compras_total)}</b> em compras sugeridas.</p>`;
   compraHtml += `<h3>TOP 10 — comprar (por valor)</h3>`;
@@ -595,7 +595,7 @@ function montarHtmlAutoGiro(a, meta) {
   // ---------- aba TOP 10 Transferência
   let transfHtml = `<p class="nota">Critério: produto do top 10 por categoria com uma loja em situação crítica `
     + `(cobertura abaixo de 7 dias) e outra com excesso (acima de 45 dias). Quantidade = o menor entre `
-    + `o necessário para a loja destino chegar a 15 dias e o excedente da loja origem acima de 30 dias. `
+    + `o necessário para a loja destino chegar a 10 dias e o excedente da loja origem acima de 30 dias. `
     + `Total de oportunidades: <b>${a.n_transferencias}</b>, somando <b>${brReais(a.valor_transferencias_total)}</b> em mercadoria movimentada.</p>`;
   transfHtml += `<h3>TOP 10 — transferir (por valor)</h3>`;
   transfHtml += `<table><thead><tr><th>#</th><th>SKU</th><th>Produto</th><th>Categoria</th>`
@@ -706,8 +706,8 @@ ${transfHtml}
 <li><b>Cobertura (dias)</b> = estoque atual ÷ venda média diária. É o número de dias que o estoque dura no ritmo atual de venda.</li>
 <li><b>Classificação:</b> RUPTURA (estoque negativo), CRÍTICO (menos de 7 dias), BAIXO (7 a 15 dias), OK (15 a 45 dias), EXCESSO (mais de 45 dias).</li>
 <li><b>Auto giro / top 10:</b> em cada categoria, os 10 produtos com maior quantidade vendida nos 3 meses, somando as 4 lojas. Só eles entram nesta análise (${a.n_produtos_universo} produtos em ${a.n_categorias_com_venda} categorias).</li>
-<li><b>Compra sugerida:</b> para produto do top 10 com cobertura abaixo de 15 dias na loja, a quantidade necessária para chegar a 30 dias de cobertura. Valor = quantidade × custo de reposição (se o custo for zero ou inválido, usa o preço on-line; sem custo válido, o valor fica em branco).</li>
-<li><b>Transferência sugerida:</b> quando uma loja está crítica (menos de 7 dias) e outra tem excesso (mais de 45 dias) do mesmo produto. Quantidade = o menor entre o necessário para a loja destino chegar a 15 dias e o excedente da origem acima de 30 dias.</li>
+<li><b>Compra sugerida:</b> para produto do top 10 com cobertura abaixo de 7 dias na loja, a quantidade necessária para chegar a 10 dias de cobertura. Valor = quantidade × custo de reposição (se o custo for zero ou inválido, usa o preço on-line; sem custo válido, o valor fica em branco).</li>
+<li><b>Transferência sugerida:</b> quando uma loja está crítica (menos de 7 dias) e outra tem excesso (mais de 45 dias) do mesmo produto. Quantidade = o menor entre o necessário para a loja destino chegar a 10 dias e o excedente da origem acima de 30 dias.</li>
 <li><b>Observações:</b> itens de taxa/ajuste (descrição começando com “TX ”, ex.: TX OUTROS) são excluídos da análise — não são produtos compráveis.</li>
 </ul>
 </div>
