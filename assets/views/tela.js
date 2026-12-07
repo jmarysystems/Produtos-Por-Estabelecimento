@@ -23,8 +23,8 @@ async function totaisDoProduto(lojaId, produtoId) {
     venda,
     lucro,
     custo,
-    margem: venda ? (custo / venda) * 100 : 0,
-    markup: lucro ? (custo / lucro) * 100 : 0,
+    margem: venda ? (lucro / venda) * 100 : 0,
+    markup: custo ? (lucro / custo) * 100 : 0,
     precoMedio: qtd ? venda / qtd : 0,
   };
 }
