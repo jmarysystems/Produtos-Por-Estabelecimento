@@ -4,6 +4,7 @@ import { SISTEMA } from './config.js?v=20261205g';
 import * as ui from './ui.js?v=20261205g';
 import * as estoque from './views/estoque.js?v=20261205g';
 import * as tela from './views/tela.js?v=20261207a';
+import * as relatorios from './views/relatorios.js?v=20261207b';
 
 const app = document.getElementById('app');
 let perfil = null;
@@ -65,6 +66,8 @@ function iniciarApp() {
              rel="noopener">
             <span class="icone">▤</span>Estoque Atual e Quantidade Vendida
             <br>Por Mês Por Estabelecimento</a>
+          <a class="nav-item" data-rota="relatorios" href="#/relatorios">
+            <span class="icone">▧</span>Relatórios</a>
         </nav>
         <div class="sidebar-rodape">
           <div class="quem">${ui.esc(perfil.nome)}</div>
@@ -117,6 +120,7 @@ async function navegar() {
 
   try {
     if (rota === 'estoque') return await estoque.render(raiz, ctx);
+    if (rota === 'relatorios') return await relatorios.render(raiz, ctx);
     return await tela.render(raiz, ctx);
   } catch (erro) {
     raiz.innerHTML = `<div class="cartao"><h2>Não foi possível carregar</h2>
