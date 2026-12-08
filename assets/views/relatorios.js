@@ -140,11 +140,15 @@ async function coletarDadosGiro(meses, dizer) {
 
   const vinculos = await paginar(() => sb.from('produto_por_estabelecimento')
     .select('loja_id, produto_id, estoque, preco_online, custo_reposicao,'
-      + ' produtos!inner(sku, descricao, unidade, categoria_id)'));
+      + ' produtos!inner(sku, descricao, unidade, categoria_id, marca_id, familia_id)'));
   dizer(`Estoque carregado: ${vinculos.length.toLocaleString('pt-BR')} vínculos. Buscando categorias…`);
 
   const categorias = await listar('arm_categorias', {});
   const mapaCategoria = new Map(categorias.map((c) => [c.id, c.descricao]));
+  const marcas = await listar('arm_marcas', {});
+  const mapaMarca = new Map(marcas.map((m) => [m.id, m.descricao]));
+  const familias = await listar('arm_familias', {});
+  const mapaFamilia = new Map(familias.map((f) => [f.id, f.descricao]));
   const lojas = await listar('arm_lojas', { ordem: 'nome' });
   const mapaLoja = new Map(lojas.map((l) => [l.id, l.nome]));
 
@@ -167,15 +171,28 @@ async function coletarDadosGiro(meses, dizer) {
     const loteIds = faltando.slice(i, i + 500);
     // eslint-disable-next-line no-await-in-loop
     const { data, error } = await sb.from('produtos')
-      .select('id, sku, descricao, unidade, categoria_id').in('id', loteIds);
+      .select('id, sku, descricao, unidade, categoria_id, marca_id, familia_id').in('id', loteIds);
     if (error) throw new Error(error.message);
     for (const p of data || []) mapaProduto.set(p.id, p);
   }
 
-  return { vendas, vinculos, mapaCategoria, mapaLoja, mapaProduto };
+  return { vendas, vinculos, mapaCategoria, mapaMarca, mapaFamilia, mapaLoja, mapaProduto };
 }
 
 // ------------------------------------------- análise (mesmas regras do relatório)
+// Exclusões (08/12/2026, a pedido do usuário): SKUs 100255 (PEIXE CARA/TILAPIA KG)
+// e 100104 (BANANA PRATA KG); e produtos com categoria HORTIFRUTI + marca
+// CAMPO OURO VERDE + família CONSIGNADOS (no cadastro, CAMPO OURO VERDE é
+// marca, não subcategoria).
+const EXCLUIR_SKUS = new Set(['100255', '100104']);
+
+function excluidoRegra(p) {
+  if (EXCLUIR_SKUS.has(p.sku)) return true;
+  return p.categoria === 'HORTIFRUTI'
+    && p.marca === 'CAMPO OURO VERDE'
+    && p.familia === 'CONSIGNADOS';
+}
+
 function cobertura(estoque, mediaDiaria) {
   if (!(mediaDiaria > 0)) return null;
   return estoque / mediaDiaria;
@@ -198,7 +215,7 @@ function qtdCompra(estoque, mediaDiaria, unidade) {
 }
 
 function analisarGiro(dados, meses) {
-  const { vendas, vinculos, mapaCategoria, mapaLoja, mapaProduto } = dados;
+  const { vendas, vinculos, mapaCategoria, mapaMarca, mapaFamilia, mapaLoja, mapaProduto } = dados;
   const nMeses = meses.length;
   const dias = nMeses * 30;
 
@@ -235,6 +252,8 @@ function analisarGiro(dados, meses) {
       p = {
         sku: info.sku, descricao: info.descricao, unidade: info.unidade,
         categoria: mapaCategoria.get(info.categoria_id) || 'SEM CATEGORIA',
+        marca: mapaMarca.get(info.marca_id) || null,
+        familia: mapaFamilia.get(info.familia_id) || null,
         qtd3m: 0, venda3m: 0, estoque_total: 0, lojas: {},
       };
       prod.set(info.sku, p);
@@ -267,8 +286,19 @@ function analisarGiro(dados, meses) {
   }
 
   // top 10 por categoria (por quantidade vendida), sem itens de taxa/ajuste
+  // e sem os produtos excluídos pela regra de 08/12/2026
+  const excluidosRegra = [];
   const porCat = new Map();
   for (const p of prod.values()) {
+    if (excluidoRegra(p)) {
+      excluidosRegra.push({
+        sku: p.sku,
+        descricao: p.descricao,
+        qtd3m: p.qtd3m,
+        motivo: EXCLUIR_SKUS.has(p.sku) ? 'SKU excluído' : 'HORTIFRUTI / CAMPO OURO VERDE / CONSIGNADOS',
+      });
+      continue;
+    }
     if (!(p.qtd3m > 0)) continue;
     if (String(p.descricao || '').trim().toUpperCase().startsWith('TX ')) continue;
     if (!porCat.has(p.categoria)) porCat.set(p.categoria, []);
@@ -283,7 +313,7 @@ function analisarGiro(dados, meses) {
     universo.push(...top);
   }
 
-  // compras: cobertura < 15 dias
+  // compras: cobertura < 5 dias
   const compras = [];
   for (const p of universo) {
     for (const [loja, lj] of Object.entries(p.lojas)) {
@@ -306,7 +336,7 @@ function analisarGiro(dados, meses) {
   compras.sort((a, b) => ((b.valor_compra || 0) - (a.valor_compra || 0))
     || (a.cobertura - b.cobertura));
 
-  // transferências: origem EXCESSO (>45d) -> destino CRÍTICO (<7d)
+  // transferências: origem EXCESSO (>45d) -> destino < 5 dias
   const transferencias = [];
   for (const p of universo) {
     const entradas = Object.entries(p.lojas);
@@ -402,6 +432,8 @@ function analisarGiro(dados, meses) {
     valor_compras_total: compras.reduce((s, c) => s + (c.valor_compra || 0), 0),
     n_transferencias: transferencias.length,
     valor_transferencias_total: transferencias.reduce((s, t) => s + (t.valor || 0), 0),
+    n_excluidos_regra: excluidosRegra.length,
+    excluidos_regra: excluidosRegra,
     top10_compra: compras.slice(0, 10),
     top10_transferencia: transferencias.slice(0, 10),
     todas_compras: compras,
@@ -708,6 +740,7 @@ ${transfHtml}
 <li><b>Auto giro / top 10:</b> em cada categoria, os 10 produtos com maior quantidade vendida nos 3 meses, somando as 4 lojas. Só eles entram nesta análise (${a.n_produtos_universo} produtos em ${a.n_categorias_com_venda} categorias).</li>
 <li><b>Compra sugerida:</b> para produto do top 10 com cobertura abaixo de 5 dias na loja, a quantidade necessária para chegar a 5 dias de cobertura. Valor = quantidade × custo de reposição (se o custo for zero ou inválido, usa o preço on-line; sem custo válido, o valor fica em branco).</li>
 <li><b>Transferência sugerida:</b> quando uma loja está crítica (menos de 5 dias) e outra tem excesso (mais de 45 dias) do mesmo produto. Quantidade = o menor entre o necessário para a loja destino chegar a 5 dias e o excedente da origem acima de 30 dias.</li>
+<li><b>Exclusões aplicadas (08/12/2026, a pedido do usuário):</b> ${a.n_excluidos_regra} produtos fora do relatório — PEIXE CARA/TILAPIA KG (SKU 100255), BANANA PRATA KG (SKU 100104) e todos os produtos com categoria HORTIFRUTI, marca CAMPO OURO VERDE e família CONSIGNADOS (no cadastro, CAMPO OURO VERDE é marca, não subcategoria). Eles não entram no top 10, nas compras nem nas transferências.</li>
 <li><b>Observações:</b> itens de taxa/ajuste (descrição começando com “TX ”, ex.: TX OUTROS) são excluídos da análise — não são produtos compráveis.</li>
 </ul>
 </div>
