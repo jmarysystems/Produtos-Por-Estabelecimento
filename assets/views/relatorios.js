@@ -1,5 +1,5 @@
 // Relatórios gerados no app e publicados no repositório temporário.
-// Primeiro relatório: Top 10 Produtos por Categoria de Auto Giro —
+// Primeiro relatório: Top 10 Produtos por Categoria de Alto Giro —
 // Sugestão de Compras/Transferências.
 import { sb, listar } from '../api.js?v=20261205g';
 import * as ui from '../ui.js?v=20261205g';
@@ -120,7 +120,7 @@ function rotuloMeses(meses) {
   return meses.map(({ ano, mes }) => `${NOME_MES[mes - 1]}/${ano}`).join(', ');
 }
 
-// ------------------------------------------- coleta dos dados de auto giro
+// ------------------------------------------- coleta dos dados de alto giro
 async function coletarDadosGiro(meses, dizer) {
   const porAno = {};
   for (const { ano, mes } of meses) {
@@ -479,7 +479,7 @@ function badgeHtml(status) {
     + `background:${cor};font-size:11px;font-weight:700">${status}</span>`;
 }
 
-function montarHtmlAutoGiro(a, meta) {
+function montarHtmlAltoGiro(a, meta) {
   const lojasOrdem = Object.keys(a.resumo_loja).sort();
   const nCrit = a.todas_compras.filter((c) => c.status === 'CRÍTICO'
     || c.status === 'RUPTURA').length;
@@ -658,7 +658,7 @@ function montarHtmlAutoGiro(a, meta) {
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Auto Giro — Produtos por Estabelecimento | Claeck Supermercados</title>
+<title>Alto Giro — Produtos por Estabelecimento | Claeck Supermercados</title>
 <style>
 *{box-sizing:border-box} body{font-family:'Segoe UI',system-ui,Arial,sans-serif;margin:0;background:#f1f5f9;color:#0f172a}
 header{background:#0b2a4a;color:#fff;padding:26px 32px}
@@ -688,7 +688,7 @@ details{margin:10px 0} summary{cursor:pointer;font-weight:700;color:#0b2a4a;font
 </head>
 <body>
 <header>
-<h1>Auto Giro — Produtos que precisam ser comprados ou transferidos</h1>
+<h1>Alto Giro — Produtos que precisam ser comprados ou transferidos</h1>
 <p>Produtos por Estabelecimento &middot; Claeck Supermercados &middot; Vendas de ${meta.mesesLabel} &middot; Estoque atual em ${meta.dataEstoque} &middot; Gerado em ${meta.dataGeracao}</p>
 </header>
 <div class="wrap">
@@ -736,7 +736,7 @@ ${transfHtml}
 <li><b>Venda média mensal</b> = quantidade vendida nos 3 meses ÷ 3. <b>Venda média diária</b> = média mensal ÷ 30.</li>
 <li><b>Cobertura (dias)</b> = estoque atual ÷ venda média diária. É o número de dias que o estoque dura no ritmo atual de venda.</li>
 <li><b>Classificação:</b> RUPTURA (estoque negativo), CRÍTICO (menos de 7 dias), BAIXO (7 a 15 dias), OK (15 a 45 dias), EXCESSO (mais de 45 dias).</li>
-<li><b>Auto giro / top 10:</b> em cada categoria, os 10 produtos com maior quantidade vendida nos 3 meses, somando as 4 lojas. Só eles entram nesta análise (${a.n_produtos_universo} produtos em ${a.n_categorias_com_venda} categorias).</li>
+<li><b>Alto giro / top 10:</b> em cada categoria, os 10 produtos com maior quantidade vendida nos 3 meses, somando as 4 lojas. Só eles entram nesta análise (${a.n_produtos_universo} produtos em ${a.n_categorias_com_venda} categorias).</li>
 <li><b>Compra sugerida:</b> para produto do top 10 com cobertura abaixo de 5 dias na loja, a quantidade necessária para chegar a 5 dias de cobertura. Valor = quantidade × custo de reposição (se o custo for zero ou inválido, usa o preço on-line; sem custo válido, o valor fica em branco).</li>
 <li><b>Transferência sugerida:</b> quando uma loja está crítica (menos de 5 dias) e outra tem excesso (mais de 45 dias) do mesmo produto. Quantidade = o menor entre o necessário para a loja destino chegar a 5 dias e o excedente da origem acima de 30 dias.</li>
 <li><b>Exclusões aplicadas (08/12/2026, a pedido do usuário):</b> ${a.n_excluidos_regra} produtos fora do relatório — PEIXE CARA/TILAPIA KG (SKU 100255), BANANA PRATA KG (SKU 100104) e todos os produtos da categoria HORTIFRUTI. Eles não entram no top 10, nas compras nem nas transferências.</li>
@@ -761,16 +761,16 @@ for (const b of document.querySelectorAll('.tabs button')) {
 // ------------------------------------------- tela de relatórios
 const RELATORIOS = [
   {
-    id: 'auto-giro',
-    nome: 'Top 10 Produtos por Categoria de Auto Giro - Sugestão de Compras/Transferências',
+    id: 'alto-giro',
+    nome: 'Top 10 Produtos por Categoria de Alto Giro - Sugestão de Compras/Transferências',
     descricao: 'Com base nas vendas dos 3 últimos meses completos e no estoque atual, '
       + 'identifica os produtos de alto giro que precisam ser comprados ou transferidos '
       + 'entre lojas. O relatório é gerado aqui, salvo no GitHub em Temporário e aberto em uma nova aba.',
-    prefixo: 'auto-giro',
+    prefixo: 'alto-giro',
   },
 ];
 
-async function gerarAutoGiro(botao, areaStatus) {
+async function gerarAltoGiro(botao, areaStatus) {
   const rotulo = botao.textContent;
   botao.disabled = true;
   const dizer = (texto) => {
@@ -790,9 +790,9 @@ async function gerarAutoGiro(botao, areaStatus) {
       dataEstoque: agora.toLocaleDateString('pt-BR'),
       dataGeracao: agora.toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' }),
     };
-    const html = montarHtmlAutoGiro(analise, meta);
+    const html = montarHtmlAltoGiro(analise, meta);
     dizer('Publicando no GitHub (Temporário)…');
-    const link = await publicarTemporario(html, 'auto-giro');
+    const link = await publicarTemporario(html, 'alto-giro');
     dizer('Aguardando publicação…');
     await esperarPublicacao(link);
     ui.toast(`Relatório publicado: ${link}`);
@@ -835,7 +835,7 @@ export async function render(raiz, ctx) {
     botao.addEventListener('click', async () => {
       const id = botao.dataset.relatorio;
       const areaStatus = raiz.querySelector(`[data-status="${id}"]`);
-      if (id === 'auto-giro') await gerarAutoGiro(botao, areaStatus);
+      if (id === 'alto-giro') await gerarAltoGiro(botao, areaStatus);
     });
   });
 }
