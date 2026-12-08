@@ -181,16 +181,15 @@ async function coletarDadosGiro(meses, dizer) {
 
 // ------------------------------------------- análise (mesmas regras do relatório)
 // Exclusões (08/12/2026, a pedido do usuário): SKUs 100255 (PEIXE CARA/TILAPIA KG)
-// e 100104 (BANANA PRATA KG); e produtos com categoria HORTIFRUTI + marca
-// CAMPO OURO VERDE + família CONSIGNADOS (no cadastro, CAMPO OURO VERDE é
-// marca, não subcategoria).
+// e 100104 (BANANA PRATA KG); e todos os produtos da categoria HORTIFRUTI.
+// (Antes, 08/12 de manhã, a exclusão era só o trio HORTIFRUTI + marca
+// CAMPO OURO VERDE + família CONSIGNADOS; o usuário ampliou para a
+// categoria inteira.)
 const EXCLUIR_SKUS = new Set(['100255', '100104']);
 
 function excluidoRegra(p) {
   if (EXCLUIR_SKUS.has(p.sku)) return true;
-  return p.categoria === 'HORTIFRUTI'
-    && p.marca === 'CAMPO OURO VERDE'
-    && p.familia === 'CONSIGNADOS';
+  return p.categoria === 'HORTIFRUTI';
 }
 
 function cobertura(estoque, mediaDiaria) {
@@ -295,7 +294,7 @@ function analisarGiro(dados, meses) {
         sku: p.sku,
         descricao: p.descricao,
         qtd3m: p.qtd3m,
-        motivo: EXCLUIR_SKUS.has(p.sku) ? 'SKU excluído' : 'HORTIFRUTI / CAMPO OURO VERDE / CONSIGNADOS',
+        motivo: EXCLUIR_SKUS.has(p.sku) ? 'SKU excluído' : 'Categoria HORTIFRUTI',
       });
       continue;
     }
@@ -740,7 +739,7 @@ ${transfHtml}
 <li><b>Auto giro / top 10:</b> em cada categoria, os 10 produtos com maior quantidade vendida nos 3 meses, somando as 4 lojas. Só eles entram nesta análise (${a.n_produtos_universo} produtos em ${a.n_categorias_com_venda} categorias).</li>
 <li><b>Compra sugerida:</b> para produto do top 10 com cobertura abaixo de 5 dias na loja, a quantidade necessária para chegar a 5 dias de cobertura. Valor = quantidade × custo de reposição (se o custo for zero ou inválido, usa o preço on-line; sem custo válido, o valor fica em branco).</li>
 <li><b>Transferência sugerida:</b> quando uma loja está crítica (menos de 5 dias) e outra tem excesso (mais de 45 dias) do mesmo produto. Quantidade = o menor entre o necessário para a loja destino chegar a 5 dias e o excedente da origem acima de 30 dias.</li>
-<li><b>Exclusões aplicadas (08/12/2026, a pedido do usuário):</b> ${a.n_excluidos_regra} produtos fora do relatório — PEIXE CARA/TILAPIA KG (SKU 100255), BANANA PRATA KG (SKU 100104) e todos os produtos com categoria HORTIFRUTI, marca CAMPO OURO VERDE e família CONSIGNADOS (no cadastro, CAMPO OURO VERDE é marca, não subcategoria). Eles não entram no top 10, nas compras nem nas transferências.</li>
+<li><b>Exclusões aplicadas (08/12/2026, a pedido do usuário):</b> ${a.n_excluidos_regra} produtos fora do relatório — PEIXE CARA/TILAPIA KG (SKU 100255), BANANA PRATA KG (SKU 100104) e todos os produtos da categoria HORTIFRUTI. Eles não entram no top 10, nas compras nem nas transferências.</li>
 <li><b>Observações:</b> itens de taxa/ajuste (descrição começando com “TX ”, ex.: TX OUTROS) são excluídos da análise — não são produtos compráveis.</li>
 </ul>
 </div>
