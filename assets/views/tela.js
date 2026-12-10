@@ -62,6 +62,21 @@ async function custosDaAnalise(lojaId, produtoId) {
   };
 }
 
+/** Linha mais recente da Análise de Preço de Venda para o produto nesta loja.
+    Mais recente = maior data; desempate por maior criado_em. */
+async function analiseCadastro(lojaId, produtoId) {
+  const { data } = await sb.from('preco_analises')
+    .select('margem_lucro, margem_praticada, data, criado_em')
+    .eq('loja_id', lojaId)
+    .eq('produto_id', produtoId)
+    .order('data', { ascending: false })
+    .order('criado_em', { ascending: false })
+    .limit(1)
+    .maybeSingle();
+
+  return data || null;
+}
+
 export async function render(raiz, ctx) {
   ctx.setTitulo('Produtos por Estabelecimento');
 
@@ -260,6 +275,8 @@ export async function render(raiz, ctx) {
                 role="tab" aria-selected="true">Dados Básicos</button>
               <button type="button" class="aba-modal" data-aba="anomes"
                 role="tab" aria-selected="false">Dados Por Ano e Mês</button>
+              <button type="button" class="aba-modal" data-aba="cadastro"
+                role="tab" aria-selected="false">Cadastro</button>
             </div>
 
             <div class="painel-modal" id="painel-basicos">
@@ -342,6 +359,19 @@ export async function render(raiz, ctx) {
               </div>
             </div>
 
+            <div class="painel-modal oculto" id="painel-cadastro">
+              <div class="grade grade-2">
+                <label class="campo"><span>% Marckup Cadastro</span>
+                  <input id="cad-marckup" type="text" value="—" readonly
+                         style="background:#f1f5f9;font-weight:600"></label>
+                <label class="campo"><span>% Margem Praticada</span>
+                  <input id="cad-margem" type="text" value="—" readonly
+                         style="background:#f1f5f9;font-weight:600"></label>
+              </div>
+              <p class="sub" style="margin-top:10px">Valores da linha mais recente da
+                Análise de Preço de Venda para este produto nesta loja.</p>
+            </div>
+
             <div class="linha-acoes" style="margin-top:12px">
               <button type="button" class="botao-primario" id="salvar">Salvar</button>
               <button type="button" id="cancelar">Cancelar</button>
@@ -360,6 +390,8 @@ export async function render(raiz, ctx) {
               .classList.toggle('oculto', aba.dataset.aba !== 'basicos');
             corpo.querySelector('#painel-anomes')
               .classList.toggle('oculto', aba.dataset.aba !== 'anomes');
+            corpo.querySelector('#painel-cadastro')
+              .classList.toggle('oculto', aba.dataset.aba !== 'cadastro');
           });
         }
 
@@ -397,6 +429,26 @@ export async function render(raiz, ctx) {
         };
 
         preencherMedias();
+
+        // preenche a aba Cadastro com a análise mais recente deste produto
+        // nesta loja (carrega ao abrir o modal, não só ao clicar na aba)
+        const preencherCadastro = async () => {
+          const campoMarckup = corpo.querySelector('#cad-marckup');
+          const campoMargem = corpo.querySelector('#cad-margem');
+          if (!campoMarckup || !campoMargem) return;
+          try {
+            const linha = await analiseCadastro(atual.id, produtoId);
+            campoMarckup.value = linha?.margem_lucro == null
+              ? '—' : Number(linha.margem_lucro).toFixed(2);
+            campoMargem.value = linha?.margem_praticada == null
+              ? '—' : Number(linha.margem_praticada).toFixed(2);
+          } catch (erro) {
+            campoMarckup.value = '—';
+            campoMargem.value = '—';
+          }
+        };
+
+        preencherCadastro();
 
         // posiciona no mês/ano mais recente que tenha dados
         const irParaUltimoMes = async () => {
