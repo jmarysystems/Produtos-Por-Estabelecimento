@@ -4,7 +4,7 @@ import { SISTEMA } from './config.js?v=20261205g';
 import * as ui from './ui.js?v=20261205g';
 import * as estoque from './views/estoque.js?v=20261205g';
 import * as tela from './views/tela.js?v=20261210a';
-import * as relatorios from './views/relatorios.js?v=20261208a';
+import * as relatorios from './views/relatorios.js?v=20261210b';
 
 const app = document.getElementById('app');
 let perfil = null;
