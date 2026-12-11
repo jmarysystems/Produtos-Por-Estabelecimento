@@ -1,0 +1,2924 @@
+{
+ "versao": "20261210",
+ "titulo": "Análise Geral",
+ "data_posicao": "10/12/2026",
+ "data_geracao": "10/12/2026 23:30",
+ "descricao": "Análise geral de todos os dados do Supabase: estoque, margem, preço de venda, vendas, cadastros, fornecedores, compras, cotação, fiscal, XML, encartes e auditoria.",
+ "panorama": {
+  "total_linhas": 710796,
+  "tabelas": 47,
+  "views": 5,
+  "produtos": 116544,
+  "produtos_ativos": 28048,
+  "produtos_inativos": 88496,
+  "ppe_links": 77653,
+  "valor_estoque_custo": 5428088.1,
+  "valor_estoque_venda": 8341892.23,
+  "vendas_set_nov": 20507672.3,
+  "lucro_set_nov": 5291986.53,
+  "fornecedores": 1375,
+  "links_produto_fornecedor": 54049,
+  "linhas_analise_preco": 29600,
+  "xmls_baixados": 972
+ },
+ "estoque_preco": {
+  "valor_estoque_custo": 5428088.10343,
+  "valor_estoque_venda": 8341892.23122,
+  "margem_media_estoque": 0.3492977428891882,
+  "prejuizo": {
+   "links": 147,
+   "skus": 111,
+   "unidades_com_estoque": 88.267,
+   "perda_estoque": 1082.04707,
+   "links_vs_ultimo_custo": 128,
+   "skus_vs_ultimo_custo": 92
+  },
+  "faixas_margem": [
+   {
+    "faixa": "0 a 10%",
+    "links": 230,
+    "valor_estoque_custo": 84575.52752
+   },
+   {
+    "faixa": "10 a 20%",
+    "links": 1296,
+    "valor_estoque_custo": 370613.59389
+   },
+   {
+    "faixa": "20 a 30%",
+    "links": 7194,
+    "valor_estoque_custo": 1351893.83676
+   },
+   {
+    "faixa": "30 a 40%",
+    "links": 35501,
+    "valor_estoque_custo": 2279849.79663
+   },
+   {
+    "faixa": "acima de 40%",
+    "links": 30726,
+    "valor_estoque_custo": 1318051.25826
+   },
+   {
+    "faixa": "negativa (prejuizo)",
+    "links": 147,
+    "valor_estoque_custo": 3539.64037
+   },
+   {
+    "faixa": "sem preco/custo",
+    "links": 2559,
+    "valor_estoque_custo": 19446.49
+   }
+  ],
+  "por_categoria": [
+   {
+    "categoria": "LOJA",
+    "links": 308,
+    "links_prejuizo": 34,
+    "valor_estoque_custo": 24341.375,
+    "margem_media": -0.5189597190826353
+   },
+   {
+    "categoria": "PERFUMARIA",
+    "links": 16653,
+    "links_prejuizo": 30,
+    "valor_estoque_custo": 460894.17,
+    "margem_media": 0.3629213965580184
+   },
+   {
+    "categoria": "ESPACO SAUDAVEL",
+    "links": 1473,
+    "links_prejuizo": 24,
+    "valor_estoque_custo": 105719.5256,
+    "margem_media": 0.36501716869294126
+   },
+   {
+    "categoria": "ARMARINHO",
+    "links": 14823,
+    "links_prejuizo": 15,
+    "valor_estoque_custo": 232739.2194,
+    "margem_media": 0.445265778258237
+   },
+   {
+    "categoria": "CONGELADOS",
+    "links": 1775,
+    "links_prejuizo": 6,
+    "valor_estoque_custo": 246074.15045,
+    "margem_media": 0.34847631044081706
+   },
+   {
+    "categoria": "FRIOS",
+    "links": 871,
+    "links_prejuizo": 5,
+    "valor_estoque_custo": 163943.70479,
+    "margem_media": 0.38891188594942006
+   },
+   {
+    "categoria": "CEREAIS",
+    "links": 1046,
+    "links_prejuizo": 4,
+    "valor_estoque_custo": 260438.9586,
+    "margem_media": 0.30009970138718917
+   },
+   {
+    "categoria": "MATINAIS",
+    "links": 4031,
+    "links_prejuizo": 4,
+    "valor_estoque_custo": 738573.86,
+    "margem_media": 0.3297127048987004
+   },
+   {
+    "categoria": "MASSAS",
+    "links": 741,
+    "links_prejuizo": 4,
+    "valor_estoque_custo": 114224.76,
+    "margem_media": 0.3290775851002959
+   },
+   {
+    "categoria": "TEMPEROS",
+    "links": 3392,
+    "links_prejuizo": 3,
+    "valor_estoque_custo": 216484.05434,
+    "margem_media": 0.3936316961381471
+   },
+   {
+    "categoria": "BEBIDAS",
+    "links": 4358,
+    "links_prejuizo": 3,
+    "valor_estoque_custo": 715896.0905,
+    "margem_media": 0.3123747734724019
+   },
+   {
+    "categoria": "BOMBONIERE",
+    "links": 3809,
+    "links_prejuizo": 3,
+    "valor_estoque_custo": 297329.22,
+    "margem_media": 0.41082731891163143
+   },
+   {
+    "categoria": "LIMPEZA",
+    "links": 6219,
+    "links_prejuizo": 3,
+    "valor_estoque_custo": 504004.76,
+    "margem_media": 0.3962690090672024
+   },
+   {
+    "categoria": "DESCARTAVEIS",
+    "links": 1390,
+    "links_prejuizo": 2,
+    "valor_estoque_custo": 47685.07,
+    "margem_media": 0.4519730320286474
+   },
+   {
+    "categoria": "BISCOITO",
+    "links": 2013,
+    "links_prejuizo": 2,
+    "valor_estoque_custo": 223841.63,
+    "margem_media": 0.35939054922846886
+   },
+   {
+    "categoria": "PADARIA",
+    "links": 642,
+    "links_prejuizo": 2,
+    "valor_estoque_custo": 36205.0,
+    "margem_media": 0.35143481787509395
+   },
+   {
+    "categoria": "BAZAR",
+    "links": 6706,
+    "links_prejuizo": 2,
+    "valor_estoque_custo": 121215.05,
+    "margem_media": 0.441371732840716
+   },
+   {
+    "categoria": "OLEO E AZEITE",
+    "links": 338,
+    "links_prejuizo": 1,
+    "valor_estoque_custo": 40071.99,
+    "margem_media": 0.2814495880474125
+   },
+   {
+    "categoria": "DOCES",
+    "links": 869,
+    "links_prejuizo": 0,
+    "valor_estoque_custo": 53153.88,
+    "margem_media": 0.3829506744927204
+   },
+   {
+    "categoria": "PADARIA PRODUCAO",
+    "links": 649,
+    "links_prejuizo": 0,
+    "valor_estoque_custo": 93994.32941,
+    "margem_media": 0.48338592803800734
+   },
+   {
+    "categoria": "PEIXARIA",
+    "links": 154,
+    "links_prejuizo": 0,
+    "valor_estoque_custo": 8670.9894,
+    "margem_media": 0.30932303166674385
+   },
+   {
+    "categoria": "PET-SHOP",
+    "links": 1289,
+    "links_prejuizo": 0,
+    "valor_estoque_custo": 131980.83465,
+    "margem_media": 0.3948487634492445
+   },
+   {
+    "categoria": "SEM CATEGORIA",
+    "links": 430,
+    "links_prejuizo": 0,
+    "valor_estoque_custo": 77286.25483,
+    "margem_media": 0.4369524624668419
+   },
+   {
+    "categoria": "FRENTE DE LOJA",
+    "links": 8,
+    "links_prejuizo": 0,
+    "valor_estoque_custo": 0.0,
+    "margem_media": null
+   },
+   {
+    "categoria": "FRIGORIFICO",
+    "links": 229,
+    "links_prejuizo": 0,
+    "valor_estoque_custo": 269843.02416,
+    "margem_media": 0.3624725662985566
+   },
+   {
+    "categoria": "GRANJEIRO",
+    "links": 163,
+    "links_prejuizo": 0,
+    "valor_estoque_custo": 29753.35,
+    "margem_media": 0.2629049865613658
+   },
+   {
+    "categoria": "HORTIFRUTI",
+    "links": 653,
+    "links_prejuizo": 0,
+    "valor_estoque_custo": 71313.9723,
+    "margem_media": 0.3942811500074701
+   },
+   {
+    "categoria": "LATICINIOS",
+    "links": 2094,
+    "links_prejuizo": 0,
+    "valor_estoque_custo": 103355.98,
+    "margem_media": 0.3013786207781672
+   },
+   {
+    "categoria": "ENLATADOS",
+    "links": 527,
+    "links_prejuizo": 0,
+    "valor_estoque_custo": 38934.94,
+    "margem_media": 0.3786451987727109
+   }
+  ],
+  "correcoes": [
+   {
+    "loja": "LOJA 04 - ARACAPÉ",
+    "sku": "100207",
+    "descricao": "LING CALABRESA SEARA KG",
+    "categoria": "FRIOS",
+    "custo_reposicao": 43.11,
+    "custo_ultima_compra": 43.11,
+    "preco_online": 29.9,
+    "estoque": 28.267,
+    "perda_estoque": 373.41,
+    "margem_alvo_relatorio": 57.37,
+    "preco_sugerido": 67.99,
+    "fonte_sugestao": "margem alvo do relatorio"
+   },
+   {
+    "loja": "LOJA 02 - SANTANA",
+    "sku": "89679",
+    "descricao": "UC SACO PAPEL PARA 10 CARIOCAS PERSONALIZADOS",
+    "categoria": "LOJA",
+    "custo_reposicao": 406.3,
+    "custo_ultima_compra": 406.3,
+    "preco_online": 213.44,
+    "estoque": 1.0,
+    "perda_estoque": 192.86,
+    "margem_alvo_relatorio": 0.0,
+    "preco_sugerido": 582.99,
+    "fonte_sugestao": "markup mediano da categoria"
+   },
+   {
+    "loja": "LOJA 02 - SANTANA",
+    "sku": "89675",
+    "descricao": "UC SACO PAPEL PARA 06 CARIOCAS PERSONALIZADO",
+    "categoria": "LOJA",
+    "custo_reposicao": 231.07,
+    "custo_ultima_compra": 231.07,
+    "preco_online": 171.57,
+    "estoque": 3.0,
+    "perda_estoque": 178.5,
+    "margem_alvo_relatorio": null,
+    "preco_sugerido": 331.99,
+    "fonte_sugestao": "markup mediano da categoria"
+   },
+   {
+    "loja": "LOJA 02 - SANTANA",
+    "sku": "89677",
+    "descricao": "UC SACO PAPEL PARA 08 CARIOCAS PERSONALIZADO",
+    "categoria": "LOJA",
+    "custo_reposicao": 260.79,
+    "custo_ultima_compra": 260.79,
+    "preco_online": 193.61,
+    "estoque": 2.0,
+    "perda_estoque": 134.36,
+    "margem_alvo_relatorio": null,
+    "preco_sugerido": 373.99,
+    "fonte_sugestao": "markup mediano da categoria"
+   },
+   {
+    "loja": "LOJA 01 - JERUSALEM",
+    "sku": "119357",
+    "descricao": "MASC CAP VIS NATIVA MULTI 1KG EXTRA LISO",
+    "categoria": "PERFUMARIA",
+    "custo_reposicao": 19.5,
+    "custo_ultima_compra": 0.0,
+    "preco_online": 9.99,
+    "estoque": 10.0,
+    "perda_estoque": 95.1,
+    "margem_alvo_relatorio": null,
+    "preco_sugerido": 29.99,
+    "fonte_sugestao": "markup mediano da categoria"
+   },
+   {
+    "loja": "LOJA 02 - SANTANA",
+    "sku": "109792",
+    "descricao": "MAC LASANHA SEMOLA 500G BRANDINI",
+    "categoria": "MASSAS",
+    "custo_reposicao": 10.69,
+    "custo_ultima_compra": 10.69,
+    "preco_online": 8.99,
+    "estoque": 40.0,
+    "perda_estoque": 68.0,
+    "margem_alvo_relatorio": 28.58,
+    "preco_sugerido": 13.99,
+    "fonte_sugestao": "margem alvo do relatorio"
+   },
+   {
+    "loja": "LOJA 01 - JERUSALEM",
+    "sku": "119360",
+    "descricao": "MASC CAP VIS NATIVA MULTI 1KG FRUTAS",
+    "categoria": "PERFUMARIA",
+    "custo_reposicao": 19.5,
+    "custo_ultima_compra": 0.0,
+    "preco_online": 9.99,
+    "estoque": 3.0,
+    "perda_estoque": 28.53,
+    "margem_alvo_relatorio": null,
+    "preco_sugerido": 29.99,
+    "fonte_sugestao": "markup mediano da categoria"
+   },
+   {
+    "loja": "LOJA 03 - FLUMINENSE",
+    "sku": "85641",
+    "descricao": "UC KIT POTE 250ML PRAFESTA",
+    "categoria": "LOJA",
+    "custo_reposicao": 18.86,
+    "custo_ultima_compra": 18.86,
+    "preco_online": 7.57,
+    "estoque": 1.0,
+    "perda_estoque": 11.29,
+    "margem_alvo_relatorio": null,
+    "preco_sugerido": 26.99,
+    "fonte_sugestao": "markup mediano da categoria"
+   }
+  ],
+  "estoque_negativo": {
+   "links": 2356,
+   "skus": 1997,
+   "unidades": -36988.813,
+   "top": [
+    {
+     "loja": "LOJA 01 - JERUSALEM",
+     "sku": "103071",
+     "descricao": "TX OUTROS",
+     "estoque": -7707.0,
+     "preco_online": 0.0,
+     "custo_reposicao": 0.0
+    },
+    {
+     "loja": "LOJA 03 - FLUMINENSE",
+     "sku": "103071",
+     "descricao": "TX OUTROS",
+     "estoque": -7502.0,
+     "preco_online": 0.0,
+     "custo_reposicao": 0.0
+    },
+    {
+     "loja": "LOJA 01 - JERUSALEM",
+     "sku": "1000002",
+     "descricao": "TAXA DE ENTREGA APP CLAECK",
+     "estoque": -1542.0,
+     "preco_online": 0.0,
+     "custo_reposicao": 0.0
+    },
+    {
+     "loja": "LOJA 01 - JERUSALEM",
+     "sku": "64924",
+     "descricao": "CEBOLINHA UND CAMPO OURO VERDE",
+     "estoque": -1050.0,
+     "preco_online": 2.69,
+     "custo_reposicao": 1.8
+    },
+    {
+     "loja": "LOJA 02 - SANTANA",
+     "sku": "100255",
+     "descricao": "PEIXE CARA/TILAPIA KG PEIXARIA",
+     "estoque": -864.181,
+     "preco_online": 18.99,
+     "custo_reposicao": 15.0
+    },
+    {
+     "loja": "LOJA 02 - SANTANA",
+     "sku": "177691",
+     "descricao": "SALG ENROLADO DE SALSICHA UND NIPAMIX",
+     "estoque": -747.0,
+     "preco_online": 5.99,
+     "custo_reposicao": 3.0
+    },
+    {
+     "loja": "LOJA 04 - ARACAPÉ",
+     "sku": "1000002",
+     "descricao": "TAXA DE ENTREGA APP CLAECK",
+     "estoque": -743.0,
+     "preco_online": 0.0,
+     "custo_reposicao": 0.0
+    },
+    {
+     "loja": "LOJA 04 - ARACAPÉ",
+     "sku": "100255",
+     "descricao": "PEIXE CARA/TILAPIA KG PEIXARIA",
+     "estoque": -628.863,
+     "preco_online": 18.99,
+     "custo_reposicao": 15.0
+    },
+    {
+     "loja": "LOJA 02 - SANTANA",
+     "sku": "177268",
+     "descricao": "SALG SEMI-FOLHADO FRANGO UND NIPAMIX",
+     "estoque": -522.0,
+     "preco_online": 5.99,
+     "custo_reposicao": 3.36
+    },
+    {
+     "loja": "LOJA 02 - SANTANA",
+     "sku": "93215",
+     "descricao": "SALG SM-FOLHADO QUEIJO PEQ UND NIPAMIX",
+     "estoque": -373.0,
+     "preco_online": 5.99,
+     "custo_reposicao": 3.56
+    },
+    {
+     "loja": "LOJA 03 - FLUMINENSE",
+     "sku": "88484",
+     "descricao": "ALFACE CRESPA UN HORT FREITAS",
+     "estoque": -373.0,
+     "preco_online": 3.99,
+     "custo_reposicao": 2.6
+    },
+    {
+     "loja": "LOJA 02 - SANTANA",
+     "sku": "177273",
+     "descricao": "SALG COXINHA UND NIPAMIX",
+     "estoque": -360.0,
+     "preco_online": 5.99,
+     "custo_reposicao": 3.0
+    },
+    {
+     "loja": "LOJA 02 - SANTANA",
+     "sku": "101069",
+     "descricao": "FARINHA DE ROSCA KG NIPAMIX",
+     "estoque": -309.169,
+     "preco_online": 16.99,
+     "custo_reposicao": 8.14
+    },
+    {
+     "loja": "LOJA 04 - ARACAPÉ",
+     "sku": "99318",
+     "descricao": "RACAO P/GATO MAR SABORES KG FRISKIES",
+     "estoque": -249.8,
+     "preco_online": 16.99,
+     "custo_reposicao": 10.59
+    },
+    {
+     "loja": "LOJA 03 - FLUMINENSE",
+     "sku": "100255",
+     "descricao": "PEIXE CARA/TILAPIA KG PEIXARIA",
+     "estoque": -246.836,
+     "preco_online": 18.99,
+     "custo_reposicao": 15.0
+    },
+    {
+     "loja": "LOJA 04 - ARACAPÉ",
+     "sku": "68324",
+     "descricao": "RACAO WHISKAS GATO PEIXE FIL KG",
+     "estoque": -227.31,
+     "preco_online": 19.99,
+     "custo_reposicao": 11.82
+    },
+    {
+     "loja": "LOJA 01 - JERUSALEM",
+     "sku": "100255",
+     "descricao": "PEIXE CARA/TILAPIA KG PEIXARIA",
+     "estoque": -212.124,
+     "preco_online": 18.99,
+     "custo_reposicao": 15.0
+    },
+    {
+     "loja": "LOJA 02 - SANTANA",
+     "sku": "101078",
+     "descricao": "TORRADA DA CASA KG NIPAMIX",
+     "estoque": -160.73,
+     "preco_online": 14.99,
+     "custo_reposicao": 8.14
+    },
+    {
+     "loja": "LOJA 02 - SANTANA",
+     "sku": "177825",
+     "descricao": "PAO BRIOCHE",
+     "estoque": -158.448,
+     "preco_online": 22.99,
+     "custo_reposicao": 14.43
+    },
+    {
+     "loja": "LOJA 02 - SANTANA",
+     "sku": "165097",
+     "descricao": "CANJICA DE MILHO 250ML CLAECK",
+     "estoque": -152.0,
+     "preco_online": 4.99,
+     "custo_reposicao": 2.99
+    },
+    {
+     "loja": "LOJA 02 - SANTANA",
+     "sku": "179090",
+     "descricao": "COMIDA TIPICA (COMPLETA) PORÇAO CLAECK",
+     "estoque": -144.0,
+     "preco_online": 13.99,
+     "custo_reposicao": 9.99
+    },
+    {
+     "loja": "LOJA 01 - JERUSALEM",
+     "sku": "179878",
+     "descricao": "RACAO CAO CARNE ADULTO KG NHAC",
+     "estoque": -137.12,
+     "preco_online": 13.99,
+     "custo_reposicao": 8.4
+    },
+    {
+     "loja": "LOJA 02 - SANTANA",
+     "sku": "177278",
+     "descricao": "PAO SOVADO KG NIPAMIX",
+     "estoque": -121.209,
+     "preco_online": 14.99,
+     "custo_reposicao": 8.28
+    },
+    {
+     "loja": "LOJA 01 - JERUSALEM",
+     "sku": "100111",
+     "descricao": "MELANCIA KG INTEIRA",
+     "estoque": -118.348,
+     "preco_online": 2.99,
+     "custo_reposicao": 1.5
+    },
+    {
+     "loja": "LOJA 02 - SANTANA",
+     "sku": "181936",
+     "descricao": "BISCOITO PALMIER KG NIPAMIX",
+     "estoque": -110.251,
+     "preco_online": 34.9,
+     "custo_reposicao": 17.23
+    },
+    {
+     "loja": "LOJA 02 - SANTANA",
+     "sku": "99865",
+     "descricao": "ESPONJA DE LA DE ACO C/8 PCT 45G ASSOLAN",
+     "estoque": -105.0,
+     "preco_online": 2.49,
+     "custo_reposicao": 1.18
+    },
+    {
+     "loja": "LOJA 04 - ARACAPÉ",
+     "sku": "64925",
+     "descricao": "COENTRO UND CAMPO OURO VERDE",
+     "estoque": -103.0,
+     "preco_online": 2.69,
+     "custo_reposicao": 1.8
+    },
+    {
+     "loja": "LOJA 01 - JERUSALEM",
+     "sku": "179877",
+     "descricao": "RACAO NHAC P/CAES FILHOTE KG",
+     "estoque": -93.66,
+     "preco_online": 15.99,
+     "custo_reposicao": 9.8
+    },
+    {
+     "loja": "LOJA 02 - SANTANA",
+     "sku": "100111",
+     "descricao": "MELANCIA KG INTEIRA",
+     "estoque": -90.923,
+     "preco_online": 2.99,
+     "custo_reposicao": 1.5
+    },
+    {
+     "loja": "LOJA 02 - SANTANA",
+     "sku": "103484",
+     "descricao": "BARRA CHOC SNICKERS MARACUJA 42G",
+     "estoque": -90.0,
+     "preco_online": 4.99,
+     "custo_reposicao": 1.74
+    },
+    {
+     "loja": "LOJA 04 - ARACAPÉ",
+     "sku": "177798",
+     "descricao": "PAO DE COCO 430G NIPAMIX",
+     "estoque": -89.75,
+     "preco_online": 6.99,
+     "custo_reposicao": 4.05
+    },
+    {
+     "loja": "LOJA 01 - JERUSALEM",
+     "sku": "95422",
+     "descricao": "CREME CULINARIO DAMARE 17% GORDURA 200G",
+     "estoque": -83.0,
+     "preco_online": 2.49,
+     "custo_reposicao": 1.48
+    },
+    {
+     "loja": "LOJA 01 - JERUSALEM",
+     "sku": "56171",
+     "descricao": "PILHA PALITO RAYOVAC AAA UND",
+     "estoque": -82.0,
+     "preco_online": 1.99,
+     "custo_reposicao": 0.98
+    },
+    {
+     "loja": "LOJA 03 - FLUMINENSE",
+     "sku": "6418",
+     "descricao": "MARGARINA DELINE 250G SADIA",
+     "estoque": -82.0,
+     "preco_online": 3.99,
+     "custo_reposicao": 2.57
+    },
+    {
+     "loja": "LOJA 03 - FLUMINENSE",
+     "sku": "71373",
+     "descricao": "RACAO WHISKAS KG GATO CASTRADO CARNE KG",
+     "estoque": -78.24,
+     "preco_online": 17.99,
+     "custo_reposicao": 11.05
+    },
+    {
+     "loja": "LOJA 01 - JERUSALEM",
+     "sku": "86715",
+     "descricao": "CHOC BATON GAROTO CREME RECH LEITE 16G",
+     "estoque": -78.0,
+     "preco_online": 2.49,
+     "custo_reposicao": 1.33
+    },
+    {
+     "loja": "LOJA 01 - JERUSALEM",
+     "sku": "116641",
+     "descricao": "FILE DE PEITO FRANGO JAGUA CONG 1KG",
+     "estoque": -78.0,
+     "preco_online": 21.99,
+     "custo_reposicao": 15.07
+    },
+    {
+     "loja": "LOJA 04 - ARACAPÉ",
+     "sku": "87621",
+     "descricao": "OLEO DE SOJA COAMO 900ML",
+     "estoque": -76.0,
+     "preco_online": 9.49,
+     "custo_reposicao": 7.9
+    },
+    {
+     "loja": "LOJA 01 - JERUSALEM",
+     "sku": "157678",
+     "descricao": "LING MISTA NOBRE CHURRASCO KG",
+     "estoque": -75.748,
+     "preco_online": 19.99,
+     "custo_reposicao": 12.03
+    },
+    {
+     "loja": "LOJA 04 - ARACAPÉ",
+     "sku": "94197",
+     "descricao": "RACAO P/CAO EXT.LIFE AD M/PEQ CAR/FRG/ARZ KG DOGCHOW",
+     "estoque": -72.225,
+     "preco_online": 15.99,
+     "custo_reposicao": 10.35
+    },
+    {
+     "loja": "LOJA 01 - JERUSALEM",
+     "sku": "69282",
+     "descricao": "RACAO WHISKAS GATO CARNE C/DELICROC KG",
+     "estoque": -71.447,
+     "preco_online": 17.99,
+     "custo_reposicao": 11.05
+    },
+    {
+     "loja": "LOJA 02 - SANTANA",
+     "sku": "70862",
+     "descricao": "CALDO DE CARNE 500ML CLAECK",
+     "estoque": -68.0,
+     "preco_online": 8.99,
+     "custo_reposicao": 4.07
+    },
+    {
+     "loja": "LOJA 04 - ARACAPÉ",
+     "sku": "89070",
+     "descricao": "MAC INST RICHESTER LAMEN GALINHA 74,3G",
+     "estoque": -66.0,
+     "preco_online": 1.99,
+     "custo_reposicao": 1.29
+    },
+    {
+     "loja": "LOJA 01 - JERUSALEM",
+     "sku": "114672",
+     "descricao": "TUBES SUPER ACIDO 35G FINI 7908228807308",
+     "estoque": -66.0,
+     "preco_online": 3.99,
+     "custo_reposicao": 1.99
+    },
+    {
+     "loja": "LOJA 02 - SANTANA",
+     "sku": "64971",
+     "descricao": "CAFE C/LEITE CLAECK",
+     "estoque": -66.0,
+     "preco_online": 6.99,
+     "custo_reposicao": 2.62
+    },
+    {
+     "loja": "LOJA 01 - JERUSALEM",
+     "sku": "111595",
+     "descricao": "MAC ESPAGUETE TAMASSA 400G",
+     "estoque": -65.0,
+     "preco_online": 1.99,
+     "custo_reposicao": 1.55
+    },
+    {
+     "loja": "LOJA 01 - JERUSALEM",
+     "sku": "109888",
+     "descricao": "CHOC WAFER LACTA BIS XTRA BRANCO 45G",
+     "estoque": -63.0,
+     "preco_online": 5.49,
+     "custo_reposicao": 3.39
+    },
+    {
+     "loja": "LOJA 02 - SANTANA",
+     "sku": "93218",
+     "descricao": "SALG SEMI-FOLHADO MISTO PEQ UND NIPAMIX",
+     "estoque": -63.0,
+     "preco_online": 5.99,
+     "custo_reposicao": 3.36
+    },
+    {
+     "loja": "LOJA 04 - ARACAPÉ",
+     "sku": "64787",
+     "descricao": "ALFACE AMERICANA UN CAMPO OURO VERDE",
+     "estoque": -61.0,
+     "preco_online": 4.49,
+     "custo_reposicao": 3.05
+    },
+    {
+     "loja": "LOJA 03 - FLUMINENSE",
+     "sku": "116987",
+     "descricao": "BARRA SUPINO ZERO BAN/MORANGO 24G",
+     "estoque": -61.0,
+     "preco_online": 3.39,
+     "custo_reposicao": 1.85
+    }
+   ]
+  },
+  "preco_zero_estoque": {
+   "links": 134,
+   "unidades": 1074.5,
+   "valor_custo": 19564.45
+  },
+  "custo_zero_estoque": {
+   "links": 115,
+   "unidades": 3168.307
+  },
+  "divergencia_preco": {
+   "skus": 3661,
+   "top": [
+    {
+     "sku": "91674",
+     "descricao": "TEMPERO LEMON PEPPER HORIZONTE 50G",
+     "menor": 5.99,
+     "maior": 108.8,
+     "razao": 18.163606010016693,
+     "unidades": 32.0
+    },
+    {
+     "sku": "118242",
+     "descricao": "PAPEL LAMINADO USAFOLIEN AZUL A4 UND",
+     "menor": 1.99,
+     "maior": 31.99,
+     "razao": 16.07537688442211,
+     "unidades": 44.0
+    },
+    {
+     "sku": "118240",
+     "descricao": "PAPEL LAMINADO ASPAPER ROSA A4 250G UND",
+     "menor": 1.99,
+     "maior": 31.99,
+     "razao": 16.07537688442211,
+     "unidades": 42.0
+    },
+    {
+     "sku": "118241",
+     "descricao": "PAPEL LAMINADO ASPAPER VERDE ESC A4 UND",
+     "menor": 1.99,
+     "maior": 31.99,
+     "razao": 16.07537688442211,
+     "unidades": 44.0
+    },
+    {
+     "sku": "97494",
+     "descricao": "CAFE DRIP COFFE CLASS SANTA CLARA 110G",
+     "menor": 2.29,
+     "maior": 22.99,
+     "razao": 10.039301310043667,
+     "unidades": 0.0
+    },
+    {
+     "sku": "103288",
+     "descricao": "ENVELOPES SKO25 176X250M 80G",
+     "menor": 0.99,
+     "maior": 8.99,
+     "razao": 9.080808080808081,
+     "unidades": 59.0
+    },
+    {
+     "sku": "94651",
+     "descricao": "BALAO FESTA LETRAS H 40CM ART-LATEX",
+     "menor": 3.49,
+     "maior": 25.99,
+     "razao": 7.446991404011461,
+     "unidades": 5.0
+    },
+    {
+     "sku": "115440",
+     "descricao": "ELASTICO P/CAB.RT271202 PCT CHINA",
+     "menor": 1.49,
+     "maior": 10.99,
+     "razao": 7.375838926174497,
+     "unidades": 34.0
+    },
+    {
+     "sku": "115436",
+     "descricao": "ELASTICO P/CAB.1181904 PCT C/3 CHINA",
+     "menor": 2.49,
+     "maior": 17.99,
+     "razao": 7.224899598393574,
+     "unidades": 21.0
+    },
+    {
+     "sku": "100108",
+     "descricao": "CAJU KG CEASA",
+     "menor": 2.99,
+     "maior": 19.99,
+     "razao": 6.68561872909699,
+     "unidades": 0.0
+    },
+    {
+     "sku": "394",
+     "descricao": "PIRANHA DIVERSAS UN VINIGAS",
+     "menor": 0.3,
+     "maior": 1.99,
+     "razao": 6.633333333333333,
+     "unidades": 0.0
+    },
+    {
+     "sku": "43440",
+     "descricao": "PAPEL SEDA VD LIMAO ART FLOC",
+     "menor": 0.15,
+     "maior": 0.99,
+     "razao": 6.6,
+     "unidades": 0.0
+    },
+    {
+     "sku": "91338",
+     "descricao": "JOGO LACOS DECOR 20.5X1.1CM 36PCS UB1890",
+     "menor": 0.69,
+     "maior": 4.49,
+     "razao": 6.507246376811594,
+     "unidades": 43.0
+    },
+    {
+     "sku": "603",
+     "descricao": "PALITO P/ UNHA UN",
+     "menor": 0.1,
+     "maior": 0.59,
+     "razao": 5.9,
+     "unidades": 13.0
+    },
+    {
+     "sku": "7369",
+     "descricao": "PILHA GRANDE C/2 RAYOVAC",
+     "menor": 2.99,
+     "maior": 16.99,
+     "razao": 5.682274247491639,
+     "unidades": 32.0
+    },
+    {
+     "sku": "103287",
+     "descricao": "SACO P/PRES METAL HB56902",
+     "menor": 0.99,
+     "maior": 5.49,
+     "razao": 5.545454545454546,
+     "unidades": 0.0
+    },
+    {
+     "sku": "79787",
+     "descricao": "PAPEL SEDA OURO/PRATA UND",
+     "menor": 0.99,
+     "maior": 4.99,
+     "razao": 5.040404040404041,
+     "unidades": 15.0
+    },
+    {
+     "sku": "62957",
+     "descricao": "LACO FACIL 30X48 UND CHINA",
+     "menor": 0.99,
+     "maior": 4.99,
+     "razao": 5.040404040404041,
+     "unidades": 0.0
+    },
+    {
+     "sku": "91335",
+     "descricao": "JOGO LACOS DECOR 70X4.5CM 10PCS UB1880",
+     "menor": 1.49,
+     "maior": 7.49,
+     "razao": 5.026845637583893,
+     "unidades": 8.0
+    },
+    {
+     "sku": "71120",
+     "descricao": "MORTADELA OURO FAT 200G PERDIGAO",
+     "menor": 1.99,
+     "maior": 9.99,
+     "razao": 5.0201005025125625,
+     "unidades": 0.0
+    },
+    {
+     "sku": "40270",
+     "descricao": "CARTOLINA DUPLA FACE AZUL ESCURO UND",
+     "menor": 0.3,
+     "maior": 1.49,
+     "razao": 4.966666666666667,
+     "unidades": 17.0
+    },
+    {
+     "sku": "90249",
+     "descricao": "HOT POCKET X-CHEDDAR PARA MICROONDAS",
+     "menor": 2.0,
+     "maior": 8.99,
+     "razao": 4.495,
+     "unidades": 1.0
+    },
+    {
+     "sku": "29060",
+     "descricao": "SABAO COCO PREMIUM C/5 500G MINUANO",
+     "menor": 3.39,
+     "maior": 14.99,
+     "razao": 4.421828908554573,
+     "unidades": 0.0
+    },
+    {
+     "sku": "102625",
+     "descricao": "LACO PRESENTE COLOR UB0526",
+     "menor": 2.59,
+     "maior": 10.99,
+     "razao": 4.243243243243243,
+     "unidades": 0.0
+    },
+    {
+     "sku": "18684",
+     "descricao": "GEL FIXACAO KIDS TRADICIONAL 250G TRALALA",
+     "menor": 3.79,
+     "maior": 15.99,
+     "razao": 4.218997361477572,
+     "unidades": 0.0
+    },
+    {
+     "sku": "18732",
+     "descricao": "CHA DE CAPIM CIDREIRA 15G C/15UN LEAO",
+     "menor": 2.39,
+     "maior": 9.99,
+     "razao": 4.179916317991632,
+     "unidades": 18.0
+    },
+    {
+     "sku": "103286",
+     "descricao": "SACO P/PRES METAL HB56901",
+     "menor": 0.99,
+     "maior": 3.99,
+     "razao": 4.03030303030303,
+     "unidades": 42.0
+    },
+    {
+     "sku": "86957",
+     "descricao": "UC CHANTILLY CHANTY MIX SUPREME 1L AMELIA",
+     "menor": 20.5,
+     "maior": 80.0,
+     "razao": 3.902439024390244,
+     "unidades": 0.0
+    },
+    {
+     "sku": "100132",
+     "descricao": "TAMARINDO C/CASCA KG",
+     "menor": 13.99,
+     "maior": 53.9,
+     "razao": 3.8527519656897784,
+     "unidades": 0.0
+    },
+    {
+     "sku": "42456",
+     "descricao": "PILHA BOTAO LITIO CR2016 RAYOVAC",
+     "menor": 4.49,
+     "maior": 16.99,
+     "razao": 3.7839643652561246,
+     "unidades": 1.0
+    }
+   ]
+  }
+ },
+ "estoque_giro": {
+  "parado": {
+   "links": 5758,
+   "skus": 4230,
+   "valor_custo": 644672.39246,
+   "top": [
+    {
+     "loja": "LOJA 02 - SANTANA",
+     "sku": "123648",
+     "descricao": "DIANTEIRO BOVINO",
+     "estoque": 656.659,
+     "custo_reposicao": 25.43,
+     "valor_custo": 16698.83837
+    },
+    {
+     "loja": "LOJA 03 - FLUMINENSE",
+     "sku": "123648",
+     "descricao": "DIANTEIRO BOVINO",
+     "estoque": 396.998,
+     "custo_reposicao": 25.43,
+     "valor_custo": 10095.65914
+    },
+    {
+     "loja": "LOJA 04 - ARACAPÉ",
+     "sku": "6333",
+     "descricao": "CERVEJA BOHEMIA LT 350ML",
+     "estoque": 2859.0,
+     "custo_reposicao": 2.91,
+     "valor_custo": 8319.69
+    },
+    {
+     "loja": "LOJA 02 - SANTANA",
+     "sku": "6333",
+     "descricao": "CERVEJA BOHEMIA LT 350ML",
+     "estoque": 2210.0,
+     "custo_reposicao": 2.91,
+     "valor_custo": 6431.1
+    },
+    {
+     "loja": "LOJA 02 - SANTANA",
+     "sku": "149849",
+     "descricao": "AVE FIESTA TEMP KG SEARA",
+     "estoque": 314.41,
+     "custo_reposicao": 19.99,
+     "valor_custo": 6285.0559
+    },
+    {
+     "loja": "LOJA 04 - ARACAPÉ",
+     "sku": "177280",
+     "descricao": "PAO CARIOCA INTEGRAL KG NIPAMIX",
+     "estoque": 763.703,
+     "custo_reposicao": 8.16,
+     "valor_custo": 6231.81648
+    },
+    {
+     "loja": "LOJA 01 - JERUSALEM",
+     "sku": "6333",
+     "descricao": "CERVEJA BOHEMIA LT 350ML",
+     "estoque": 1791.0,
+     "custo_reposicao": 2.91,
+     "valor_custo": 5211.81
+    },
+    {
+     "loja": "LOJA 04 - ARACAPÉ",
+     "sku": "120111",
+     "descricao": "FILE PEITO JAGUA CONG SACO 1KG",
+     "estoque": 291.0,
+     "custo_reposicao": 16.13,
+     "valor_custo": 4693.83
+    },
+    {
+     "loja": "LOJA 02 - SANTANA",
+     "sku": "105308",
+     "descricao": "LOMBO SUINO AURORA COZIDO KG",
+     "estoque": 304.816,
+     "custo_reposicao": 14.97,
+     "valor_custo": 4563.09552
+    },
+    {
+     "loja": "LOJA 04 - ARACAPÉ",
+     "sku": "105308",
+     "descricao": "LOMBO SUINO AURORA COZIDO KG",
+     "estoque": 301.55,
+     "custo_reposicao": 14.97,
+     "valor_custo": 4514.2035
+    },
+    {
+     "loja": "LOJA 04 - ARACAPÉ",
+     "sku": "181935",
+     "descricao": "AVE TEMP NATALINA GRAN AVE KG",
+     "estoque": 331.462,
+     "custo_reposicao": 12.89,
+     "valor_custo": 4272.54518
+    },
+    {
+     "loja": "LOJA 01 - JERUSALEM",
+     "sku": "119987",
+     "descricao": "ARROZ BRANCO SEU ARROZ 1KG",
+     "estoque": 1063.0,
+     "custo_reposicao": 3.67,
+     "valor_custo": 3901.21
+    },
+    {
+     "loja": "LOJA 02 - SANTANA",
+     "sku": "106549",
+     "descricao": "ACHOC LIQ NESTLE NESCAU TP LV180ML PG160ML",
+     "estoque": 2153.0,
+     "custo_reposicao": 1.66,
+     "valor_custo": 3573.98
+    },
+    {
+     "loja": "LOJA 03 - FLUMINENSE",
+     "sku": "117787",
+     "descricao": "CERVEJA SKOL PACK C/12UND LT 350ML",
+     "estoque": 100.0,
+     "custo_reposicao": 35.4,
+     "valor_custo": 3540.0
+    },
+    {
+     "loja": "LOJA 02 - SANTANA",
+     "sku": "120111",
+     "descricao": "FILE PEITO JAGUA CONG SACO 1KG",
+     "estoque": 217.0,
+     "custo_reposicao": 16.13,
+     "valor_custo": 3500.21
+    },
+    {
+     "loja": "LOJA 03 - FLUMINENSE",
+     "sku": "6333",
+     "descricao": "CERVEJA BOHEMIA LT 350ML",
+     "estoque": 1200.0,
+     "custo_reposicao": 2.91,
+     "valor_custo": 3492.0
+    },
+    {
+     "loja": "LOJA 01 - JERUSALEM",
+     "sku": "105176",
+     "descricao": "CARCACA C/TOUCINHO",
+     "estoque": 260.329,
+     "custo_reposicao": 12.99,
+     "valor_custo": 3381.67371
+    },
+    {
+     "loja": "LOJA 01 - JERUSALEM",
+     "sku": "119988",
+     "descricao": "ARROZ PARBOILIZADO SEU ARROZ 1KG",
+     "estoque": 897.0,
+     "custo_reposicao": 3.67,
+     "valor_custo": 3291.99
+    },
+    {
+     "loja": "LOJA 01 - JERUSALEM",
+     "sku": "105308",
+     "descricao": "LOMBO SUINO AURORA COZIDO KG",
+     "estoque": 214.505,
+     "custo_reposicao": 14.97,
+     "valor_custo": 3211.13985
+    },
+    {
+     "loja": "LOJA 01 - JERUSALEM",
+     "sku": "111397",
+     "descricao": "LEITE UHT ITAMBE NOLAC ZERO LACT DESN 1L",
+     "estoque": 701.0,
+     "custo_reposicao": 4.5,
+     "valor_custo": 3154.5
+    },
+    {
+     "loja": "LOJA 02 - SANTANA",
+     "sku": "119989",
+     "descricao": "AVE NATALINA TIJUCA FEST KG",
+     "estoque": 200.0,
+     "custo_reposicao": 15.5,
+     "valor_custo": 3100.0
+    },
+    {
+     "loja": "LOJA 01 - JERUSALEM",
+     "sku": "119989",
+     "descricao": "AVE NATALINA TIJUCA FEST KG",
+     "estoque": 196.126,
+     "custo_reposicao": 15.5,
+     "valor_custo": 3039.953
+    },
+    {
+     "loja": "LOJA 04 - ARACAPÉ",
+     "sku": "185277",
+     "descricao": "QUEIJO CHEDDAR SCHREIBER KG",
+     "estoque": 72.64,
+     "custo_reposicao": 39.78,
+     "valor_custo": 2889.6192
+    },
+    {
+     "loja": "LOJA 04 - ARACAPÉ",
+     "sku": "120109",
+     "descricao": "COXINHA DA ASA JAGUA CONG PCT 1KG",
+     "estoque": 238.0,
+     "custo_reposicao": 11.85,
+     "valor_custo": 2820.3
+    },
+    {
+     "loja": "LOJA 02 - SANTANA",
+     "sku": "120201",
+     "descricao": "FILEZINHO SASSAMI GUIBON CONG SC 700G",
+     "estoque": 267.0,
+     "custo_reposicao": 10.56,
+     "valor_custo": 2819.52
+    },
+    {
+     "loja": "LOJA 04 - ARACAPÉ",
+     "sku": "117787",
+     "descricao": "CERVEJA SKOL PACK C/12UND LT 350ML",
+     "estoque": 79.0,
+     "custo_reposicao": 35.4,
+     "valor_custo": 2796.6
+    },
+    {
+     "loja": "LOJA 02 - SANTANA",
+     "sku": "185860",
+     "descricao": "PLACAS DE FOLHADOS PCT C/ 5KG NIPAMIX",
+     "estoque": 160.0,
+     "custo_reposicao": 17.23,
+     "valor_custo": 2756.8
+    },
+    {
+     "loja": "LOJA 01 - JERUSALEM",
+     "sku": "103123",
+     "descricao": "UC MULTI FUNC ECOTANK EPSON L3250 WIFI PT BIVOLT",
+     "estoque": 2.0,
+     "custo_reposicao": 1359.0,
+     "valor_custo": 2718.0
+    },
+    {
+     "loja": "LOJA 01 - JERUSALEM",
+     "sku": "149849",
+     "descricao": "AVE FIESTA TEMP KG SEARA",
+     "estoque": 126.344,
+     "custo_reposicao": 19.99,
+     "valor_custo": 2525.61656
+    },
+    {
+     "loja": "LOJA 02 - SANTANA",
+     "sku": "181935",
+     "descricao": "AVE TEMP NATALINA GRAN AVE KG",
+     "estoque": 194.394,
+     "custo_reposicao": 12.89,
+     "valor_custo": 2505.73866
+    },
+    {
+     "loja": "LOJA 01 - JERUSALEM",
+     "sku": "117787",
+     "descricao": "CERVEJA SKOL PACK C/12UND LT 350ML",
+     "estoque": 70.0,
+     "custo_reposicao": 35.4,
+     "valor_custo": 2478.0
+    },
+    {
+     "loja": "LOJA 02 - SANTANA",
+     "sku": "111496",
+     "descricao": "RACAO WHISKAS GATO PEIXE C/DELIC KG",
+     "estoque": 206.885,
+     "custo_reposicao": 11.95,
+     "valor_custo": 2472.27575
+    },
+    {
+     "loja": "LOJA 04 - ARACAPÉ",
+     "sku": "120201",
+     "descricao": "FILEZINHO SASSAMI GUIBON CONG SC 700G",
+     "estoque": 230.0,
+     "custo_reposicao": 10.56,
+     "valor_custo": 2428.8
+    },
+    {
+     "loja": "LOJA 01 - JERUSALEM",
+     "sku": "120111",
+     "descricao": "FILE PEITO JAGUA CONG SACO 1KG",
+     "estoque": 150.0,
+     "custo_reposicao": 16.13,
+     "valor_custo": 2419.5
+    },
+    {
+     "loja": "LOJA 02 - SANTANA",
+     "sku": "93322",
+     "descricao": "ENROLADO DE SALSICHA PEQ UND NIPAMIX",
+     "estoque": 779.0,
+     "custo_reposicao": 3.0,
+     "valor_custo": 2337.0
+    },
+    {
+     "loja": "LOJA 01 - JERUSALEM",
+     "sku": "117184",
+     "descricao": "ALBUM COPA 2026 PANINI CAPA DURA OURO",
+     "estoque": 32.0,
+     "custo_reposicao": 70.63,
+     "valor_custo": 2260.16
+    },
+    {
+     "loja": "LOJA 01 - JERUSALEM",
+     "sku": "115798",
+     "descricao": "UC HD INTERNO RED PLUS 2TB SATA 35 WD20EFPX WD",
+     "estoque": 3.0,
+     "custo_reposicao": 750.01,
+     "valor_custo": 2250.03
+    },
+    {
+     "loja": "LOJA 04 - ARACAPÉ",
+     "sku": "118952",
+     "descricao": "REFRI FANTA LARANJA ZERO PET 2L",
+     "estoque": 584.0,
+     "custo_reposicao": 3.73,
+     "valor_custo": 2178.32
+    },
+    {
+     "loja": "LOJA 01 - JERUSALEM",
+     "sku": "120201",
+     "descricao": "FILEZINHO SASSAMI GUIBON CONG SC 700G",
+     "estoque": 204.0,
+     "custo_reposicao": 10.56,
+     "valor_custo": 2154.24
+    },
+    {
+     "loja": "LOJA 04 - ARACAPÉ",
+     "sku": "120238",
+     "descricao": "WHISKY JOHNNIE WALKER GOLD LABEL ICONS 750ML",
+     "estoque": 12.0,
+     "custo_reposicao": 172.43,
+     "valor_custo": 2069.16
+    },
+    {
+     "loja": "LOJA 02 - SANTANA",
+     "sku": "118952",
+     "descricao": "REFRI FANTA LARANJA ZERO PET 2L",
+     "estoque": 552.0,
+     "custo_reposicao": 3.73,
+     "valor_custo": 2058.96
+    },
+    {
+     "loja": "LOJA 04 - ARACAPÉ",
+     "sku": "117184",
+     "descricao": "ALBUM COPA 2026 PANINI CAPA DURA OURO",
+     "estoque": 29.0,
+     "custo_reposicao": 70.63,
+     "valor_custo": 2048.27
+    },
+    {
+     "loja": "LOJA 03 - FLUMINENSE",
+     "sku": "119480",
+     "descricao": "RACAO WHISKAS GATO AD MIX CARNE KG",
+     "estoque": 179.8,
+     "custo_reposicao": 11.05,
+     "valor_custo": 1986.79
+    },
+    {
+     "loja": "LOJA 02 - SANTANA",
+     "sku": "120109",
+     "descricao": "COXINHA DA ASA JAGUA CONG PCT 1KG",
+     "estoque": 165.0,
+     "custo_reposicao": 11.85,
+     "valor_custo": 1955.25
+    },
+    {
+     "loja": "LOJA 03 - FLUMINENSE",
+     "sku": "112978",
+     "descricao": "UC SACOLA TRANSP MEDIA 38X50 REDE INTEGRADA",
+     "estoque": 25.45,
+     "custo_reposicao": 75.5,
+     "valor_custo": 1921.475
+    },
+    {
+     "loja": "LOJA 04 - ARACAPÉ",
+     "sku": "115900",
+     "descricao": "GUARDA CHUVA TRANSP 60CM UB7341",
+     "estoque": 67.0,
+     "custo_reposicao": 26.77,
+     "valor_custo": 1793.59
+    },
+    {
+     "loja": "LOJA 03 - FLUMINENSE",
+     "sku": "149849",
+     "descricao": "AVE FIESTA TEMP KG SEARA",
+     "estoque": 83.91,
+     "custo_reposicao": 19.99,
+     "valor_custo": 1677.3609
+    },
+    {
+     "loja": "LOJA 03 - FLUMINENSE",
+     "sku": "114570",
+     "descricao": "CAIXA ACUSTICA SR 212A C/CONTROLE BIVOLT STANER",
+     "estoque": 1.0,
+     "custo_reposicao": 1646.64,
+     "valor_custo": 1646.64
+    },
+    {
+     "loja": "LOJA 02 - SANTANA",
+     "sku": "114570",
+     "descricao": "CAIXA ACUSTICA SR 212A C/CONTROLE BIVOLT STANER",
+     "estoque": 1.0,
+     "custo_reposicao": 1646.64,
+     "valor_custo": 1646.64
+    },
+    {
+     "loja": "LOJA 01 - JERUSALEM",
+     "sku": "115146",
+     "descricao": "BONECA GIRL TROCA ROUPA 5PCS RF5695",
+     "estoque": 292.0,
+     "custo_reposicao": 5.63,
+     "valor_custo": 1643.96
+    }
+   ]
+  },
+  "ruptura": {
+   "links": 9275,
+   "skus": 6366,
+   "qtd_3m": 400604.092,
+   "venda_3m": 2761093.35,
+   "top": [
+    {
+     "loja": "LOJA 01 - JERUSALEM",
+     "sku": "100255",
+     "descricao": "PEIXE CARA/TILAPIA KG PEIXARIA",
+     "qtd_3m": 2844.161,
+     "venda_3m": 53949.83,
+     "estoque": -212.124
+    },
+    {
+     "loja": "LOJA 04 - ARACAPÉ",
+     "sku": "100255",
+     "descricao": "PEIXE CARA/TILAPIA KG PEIXARIA",
+     "qtd_3m": 2757.637,
+     "venda_3m": 52333.54,
+     "estoque": -628.863
+    },
+    {
+     "loja": "LOJA 02 - SANTANA",
+     "sku": "100255",
+     "descricao": "PEIXE CARA/TILAPIA KG PEIXARIA",
+     "qtd_3m": 2468.094,
+     "venda_3m": 46844.39,
+     "estoque": -864.181
+    },
+    {
+     "loja": "LOJA 03 - FLUMINENSE",
+     "sku": "100255",
+     "descricao": "PEIXE CARA/TILAPIA KG PEIXARIA",
+     "qtd_3m": 1915.125,
+     "venda_3m": 36366.66,
+     "estoque": -246.836
+    },
+    {
+     "loja": "LOJA 01 - JERUSALEM",
+     "sku": "53896",
+     "descricao": "FEIJAO CORDA TIO CHICO 1KG",
+     "qtd_3m": 17310.0,
+     "venda_3m": 34625.55,
+     "estoque": -10.0
+    },
+    {
+     "loja": "LOJA 02 - SANTANA",
+     "sku": "89061",
+     "descricao": "OVO TIJUCA BCO EXTRA C/20UN",
+     "qtd_3m": 2563.0,
+     "venda_3m": 30209.12,
+     "estoque": -6.0
+    },
+    {
+     "loja": "LOJA 02 - SANTANA",
+     "sku": "97873",
+     "descricao": "CAFE A VACUO EXTRAFORTE SANTA CLARA 250G",
+     "qtd_3m": 2612.0,
+     "venda_3m": 30087.52,
+     "estoque": -8.0
+    },
+    {
+     "loja": "LOJA 03 - FLUMINENSE",
+     "sku": "100295",
+     "descricao": "CARRE SUINO KG",
+     "qtd_3m": 1438.741,
+     "venda_3m": 27410.54,
+     "estoque": -8.96
+    },
+    {
+     "loja": "LOJA 04 - ARACAPÉ",
+     "sku": "104290",
+     "descricao": "OVO EMAPE BCO GRANDE C/20UN",
+     "qtd_3m": 2116.0,
+     "venda_3m": 22853.8,
+     "estoque": -19.0
+    },
+    {
+     "loja": "LOJA 03 - FLUMINENSE",
+     "sku": "157678",
+     "descricao": "LING MISTA NOBRE CHURRASCO KG",
+     "qtd_3m": 1073.976,
+     "venda_3m": 18760.31,
+     "estoque": -30.152
+    },
+    {
+     "loja": "LOJA 02 - SANTANA",
+     "sku": "157678",
+     "descricao": "LING MISTA NOBRE CHURRASCO KG",
+     "qtd_3m": 1024.692,
+     "venda_3m": 17841.89,
+     "estoque": -33.274
+    },
+    {
+     "loja": "LOJA 01 - JERUSALEM",
+     "sku": "157678",
+     "descricao": "LING MISTA NOBRE CHURRASCO KG",
+     "qtd_3m": 1025.347,
+     "venda_3m": 17660.17,
+     "estoque": -75.748
+    },
+    {
+     "loja": "LOJA 01 - JERUSALEM",
+     "sku": "100217",
+     "descricao": "PONTA AGULHA C/OSSO COSTELA BOVINA KG",
+     "qtd_3m": 587.541,
+     "venda_3m": 17621.26,
+     "estoque": -3.282
+    },
+    {
+     "loja": "LOJA 04 - ARACAPÉ",
+     "sku": "87621",
+     "descricao": "OLEO DE SOJA COAMO 900ML",
+     "qtd_3m": 1723.0,
+     "venda_3m": 15822.6,
+     "estoque": -76.0
+    },
+    {
+     "loja": "LOJA 04 - ARACAPÉ",
+     "sku": "28511",
+     "descricao": "ARROZ BRANCO ARA 1KG",
+     "qtd_3m": 3519.0,
+     "venda_3m": 15218.73,
+     "estoque": -13.0
+    },
+    {
+     "loja": "LOJA 04 - ARACAPÉ",
+     "sku": "97135",
+     "descricao": "ACHOC LIQ NESTLE NESCAU TP 180ML",
+     "qtd_3m": 7298.0,
+     "venda_3m": 15189.76,
+     "estoque": -9.0
+    },
+    {
+     "loja": "LOJA 02 - SANTANA",
+     "sku": "118463",
+     "descricao": "FILE DE PEITO FGO LAR CONG 700G",
+     "qtd_3m": 1149.0,
+     "venda_3m": 15118.88,
+     "estoque": -3.0
+    },
+    {
+     "loja": "LOJA 04 - ARACAPÉ",
+     "sku": "92981",
+     "descricao": "ACUCAR CRISTAL PAYOL 1KG",
+     "qtd_3m": 4166.0,
+     "venda_3m": 14230.66,
+     "estoque": -19.0
+    },
+    {
+     "loja": "LOJA 04 - ARACAPÉ",
+     "sku": "8160",
+     "descricao": "LEITE EM PO ITAMBE INTEGRAL SH 200G",
+     "qtd_3m": 1723.0,
+     "venda_3m": 13751.68,
+     "estoque": -15.0
+    },
+    {
+     "loja": "LOJA 03 - FLUMINENSE",
+     "sku": "100218",
+     "descricao": "COSTELINHA SUINA KG",
+     "qtd_3m": 547.517,
+     "venda_3m": 12903.21,
+     "estoque": -0.332
+    },
+    {
+     "loja": "LOJA 02 - SANTANA",
+     "sku": "10156",
+     "descricao": "LEITE PASTEURIZADO MARANGUAPE 1L",
+     "qtd_3m": 2392.0,
+     "venda_3m": 11745.37,
+     "estoque": -11.0
+    },
+    {
+     "loja": "LOJA 04 - ARACAPÉ",
+     "sku": "64925",
+     "descricao": "COENTRO UND CAMPO OURO VERDE",
+     "qtd_3m": 4360.0,
+     "venda_3m": 11725.1,
+     "estoque": -103.0
+    },
+    {
+     "loja": "LOJA 01 - JERUSALEM",
+     "sku": "116140",
+     "descricao": "BATATA CONG FLIP PCT 1,05 KG",
+     "qtd_3m": 1126.0,
+     "venda_3m": 11568.8,
+     "estoque": 0.0
+    },
+    {
+     "loja": "LOJA 02 - SANTANA",
+     "sku": "96769",
+     "descricao": "REFRI COCA-COLA PET 2,5L",
+     "qtd_3m": 913.0,
+     "venda_3m": 10944.19,
+     "estoque": -1.0
+    },
+    {
+     "loja": "LOJA 04 - ARACAPÉ",
+     "sku": "96769",
+     "descricao": "REFRI COCA-COLA PET 2,5L",
+     "qtd_3m": 902.0,
+     "venda_3m": 10808.88,
+     "estoque": -1.0
+    },
+    {
+     "loja": "LOJA 04 - ARACAPÉ",
+     "sku": "100217",
+     "descricao": "PONTA AGULHA C/OSSO COSTELA BOVINA KG",
+     "qtd_3m": 355.59,
+     "venda_3m": 10647.02,
+     "estoque": -2.332
+    },
+    {
+     "loja": "LOJA 02 - SANTANA",
+     "sku": "83729",
+     "descricao": "ARROZ BRANCO MAIORAL 1KG",
+     "qtd_3m": 2257.0,
+     "venda_3m": 10313.56,
+     "estoque": -17.0
+    },
+    {
+     "loja": "LOJA 01 - JERUSALEM",
+     "sku": "6762",
+     "descricao": "REFRI COCA-COLA PET 2L",
+     "qtd_3m": 924.0,
+     "venda_3m": 10148.66,
+     "estoque": -16.0
+    },
+    {
+     "loja": "LOJA 04 - ARACAPÉ",
+     "sku": "99318",
+     "descricao": "RACAO P/GATO MAR SABORES KG FRISKIES",
+     "qtd_3m": 597.055,
+     "venda_3m": 10139.31,
+     "estoque": -249.8
+    },
+    {
+     "loja": "LOJA 04 - ARACAPÉ",
+     "sku": "11269",
+     "descricao": "REFRI DE CAJU SAO GERALDO 2L",
+     "qtd_3m": 830.0,
+     "venda_3m": 9951.46,
+     "estoque": 0.0
+    }
+   ]
+  },
+  "cobertura_excesso": {
+   "links": 2535,
+   "valor_custo": 1123197.34618,
+   "top": [
+    {
+     "loja": "LOJA 04 - ARACAPÉ",
+     "sku": "123648",
+     "descricao": "DIANTEIRO BOVINO",
+     "estoque": 1017.078,
+     "custo_reposicao": 25.43,
+     "valor_custo": 25864.29354,
+     "qtd_3m": 1.202,
+     "dias_cobertura": 76153.92678868552
+    },
+    {
+     "loja": "LOJA 01 - JERUSALEM",
+     "sku": "123648",
+     "descricao": "DIANTEIRO BOVINO",
+     "estoque": 549.47,
+     "custo_reposicao": 25.43,
+     "valor_custo": 13973.0221,
+     "qtd_3m": 2.552,
+     "dias_cobertura": 19377.860501567397
+    },
+    {
+     "loja": "LOJA 01 - JERUSALEM",
+     "sku": "73611",
+     "descricao": "CERVEJA PETRA PURO MALTE LT 350ML",
+     "estoque": 3575.0,
+     "custo_reposicao": 2.69,
+     "valor_custo": 9616.75,
+     "qtd_3m": 1475.0,
+     "dias_cobertura": 218.135593220339
+    },
+    {
+     "loja": "LOJA 02 - SANTANA",
+     "sku": "106927",
+     "descricao": "LEITE EM PO NESTLE NINHO INTEGRAL SH 575G",
+     "estoque": 391.0,
+     "custo_reposicao": 22.43,
+     "valor_custo": 8770.13,
+     "qtd_3m": 187.0,
+     "dias_cobertura": 188.1818181818182
+    },
+    {
+     "loja": "LOJA 04 - ARACAPÉ",
+     "sku": "83579",
+     "descricao": "CERVEJA ANTARCTICA ORIGINAL LT 350ML",
+     "estoque": 2193.0,
+     "custo_reposicao": 3.69,
+     "valor_custo": 8092.17,
+     "qtd_3m": 824.0,
+     "dias_cobertura": 239.5266990291262
+    },
+    {
+     "loja": "LOJA 04 - ARACAPÉ",
+     "sku": "107619",
+     "descricao": "ALHO FRITO BRAZIL SELECTS KG",
+     "estoque": 154.833,
+     "custo_reposicao": 49.97,
+     "valor_custo": 7737.00501,
+     "qtd_3m": 31.7,
+     "dias_cobertura": 439.5889589905363
+    },
+    {
+     "loja": "LOJA 01 - JERUSALEM",
+     "sku": "106927",
+     "descricao": "LEITE EM PO NESTLE NINHO INTEGRAL SH 575G",
+     "estoque": 343.0,
+     "custo_reposicao": 22.43,
+     "valor_custo": 7693.49,
+     "qtd_3m": 148.0,
+     "dias_cobertura": 208.5810810810811
+    },
+    {
+     "loja": "LOJA 04 - ARACAPÉ",
+     "sku": "107625",
+     "descricao": "LEMON PEPPER BRAZIL SELECTS KG",
+     "estoque": 166.586,
+     "custo_reposicao": 45.33,
+     "valor_custo": 7551.34338,
+     "qtd_3m": 32.315,
+     "dias_cobertura": 463.9560575584094
+    },
+    {
+     "loja": "LOJA 02 - SANTANA",
+     "sku": "491",
+     "descricao": "WHISKY BLACK & WHITE 8 ANOS 1L",
+     "estoque": 182.0,
+     "custo_reposicao": 40.75,
+     "valor_custo": 7416.5,
+     "qtd_3m": 74.0,
+     "dias_cobertura": 221.35135135135135
+    },
+    {
+     "loja": "LOJA 02 - SANTANA",
+     "sku": "83579",
+     "descricao": "CERVEJA ANTARCTICA ORIGINAL LT 350ML",
+     "estoque": 1822.0,
+     "custo_reposicao": 3.69,
+     "valor_custo": 6723.18,
+     "qtd_3m": 503.0,
+     "dias_cobertura": 326.00397614314113
+    },
+    {
+     "loja": "LOJA 04 - ARACAPÉ",
+     "sku": "111864",
+     "descricao": "CAST CAJU CASEIRA GRANEL KG BRAZIL SELECTS",
+     "estoque": 59.709,
+     "custo_reposicao": 108.42,
+     "valor_custo": 6473.64978,
+     "qtd_3m": 0.545,
+     "dias_cobertura": 9860.201834862386
+    },
+    {
+     "loja": "LOJA 04 - ARACAPÉ",
+     "sku": "107614",
+     "descricao": "SEMENTE ABOBORA GRANEL KG BRAZIL SELECTS",
+     "estoque": 54.695,
+     "custo_reposicao": 117.07,
+     "valor_custo": 6403.14365,
+     "qtd_3m": 9.005,
+     "dias_cobertura": 546.6463076068851
+    },
+    {
+     "loja": "LOJA 04 - ARACAPÉ",
+     "sku": "107615",
+     "descricao": "TEMPERO PEGA MARIDO GRANEL BRAZIL SELECTS KG",
+     "estoque": 99.364,
+     "custo_reposicao": 61.12,
+     "valor_custo": 6073.12768,
+     "qtd_3m": 25.7,
+     "dias_cobertura": 347.96731517509727
+    },
+    {
+     "loja": "LOJA 01 - JERUSALEM",
+     "sku": "119948",
+     "descricao": "SABAO EM PO OMO LAVAGEM PERFEITA SH 700G",
+     "estoque": 768.0,
+     "custo_reposicao": 7.9,
+     "valor_custo": 6067.2,
+     "qtd_3m": 158.0,
+     "dias_cobertura": 437.46835443037975
+    },
+    {
+     "loja": "LOJA 04 - ARACAPÉ",
+     "sku": "168161",
+     "descricao": "RACAO P/GATO MIXCAR KG FRISKIES",
+     "estoque": 556.46,
+     "custo_reposicao": 10.59,
+     "valor_custo": 5892.9114,
+     "qtd_3m": 181.315,
+     "dias_cobertura": 276.2121170338913
+    },
+    {
+     "loja": "LOJA 04 - ARACAPÉ",
+     "sku": "491",
+     "descricao": "WHISKY BLACK & WHITE 8 ANOS 1L",
+     "estoque": 140.0,
+     "custo_reposicao": 40.75,
+     "valor_custo": 5705.0,
+     "qtd_3m": 60.0,
+     "dias_cobertura": 210.0
+    },
+    {
+     "loja": "LOJA 04 - ARACAPÉ",
+     "sku": "111880",
+     "descricao": "CAST CAJU NATURAL GRANEL KG BRAZIL SELECTS",
+     "estoque": 51.65,
+     "custo_reposicao": 108.4,
+     "valor_custo": 5598.86,
+     "qtd_3m": 1.46,
+     "dias_cobertura": 3183.904109589041
+    },
+    {
+     "loja": "LOJA 04 - ARACAPÉ",
+     "sku": "94275",
+     "descricao": "CERVEJA STELLA ARTOIS LN 330ML",
+     "estoque": 901.0,
+     "custo_reposicao": 5.99,
+     "valor_custo": 5396.99,
+     "qtd_3m": 312.0,
+     "dias_cobertura": 259.90384615384613
+    },
+    {
+     "loja": "LOJA 01 - JERUSALEM",
+     "sku": "83579",
+     "descricao": "CERVEJA ANTARCTICA ORIGINAL LT 350ML",
+     "estoque": 1434.0,
+     "custo_reposicao": 3.69,
+     "valor_custo": 5291.46,
+     "qtd_3m": 226.0,
+     "dias_cobertura": 571.0619469026549
+    },
+    {
+     "loja": "LOJA 04 - ARACAPÉ",
+     "sku": "107629",
+     "descricao": "CASTANHA DO PARA GRANEL KG BRAZIL SELECTS",
+     "estoque": 28.45,
+     "custo_reposicao": 175.01,
+     "valor_custo": 4979.0345,
+     "qtd_3m": 0.97,
+     "dias_cobertura": 2639.6907216494847
+    },
+    {
+     "loja": "LOJA 04 - ARACAPÉ",
+     "sku": "114839",
+     "descricao": "AMEIXA SEM CAROCO KG BRAZIL SELECTS",
+     "estoque": 52.78,
+     "custo_reposicao": 92.54,
+     "valor_custo": 4884.2612,
+     "qtd_3m": 4.99,
+     "dias_cobertura": 951.943887775551
+    },
+    {
+     "loja": "LOJA 04 - ARACAPÉ",
+     "sku": "107620",
+     "descricao": "TEMPERO EDU GUEDES GRANEL KG BRAZIL SELECTS",
+     "estoque": 96.455,
+     "custo_reposicao": 47.52,
+     "valor_custo": 4583.5416,
+     "qtd_3m": 15.38,
+     "dias_cobertura": 564.4310793237971
+    },
+    {
+     "loja": "LOJA 01 - JERUSALEM",
+     "sku": "73547",
+     "descricao": "MAIONESE HELLMANNS TRAD SH 400G",
+     "estoque": 770.0,
+     "custo_reposicao": 5.66,
+     "valor_custo": 4358.2,
+     "qtd_3m": 202.0,
+     "dias_cobertura": 343.0693069306931
+    },
+    {
+     "loja": "LOJA 01 - JERUSALEM",
+     "sku": "100235",
+     "descricao": "MAMINHA BOV KG",
+     "estoque": 87.71,
+     "custo_reposicao": 48.99,
+     "valor_custo": 4296.9129,
+     "qtd_3m": 16.442,
+     "dias_cobertura": 480.10582654178324
+    },
+    {
+     "loja": "LOJA 03 - FLUMINENSE",
+     "sku": "83579",
+     "descricao": "CERVEJA ANTARCTICA ORIGINAL LT 350ML",
+     "estoque": 1132.0,
+     "custo_reposicao": 3.69,
+     "valor_custo": 4177.08,
+     "qtd_3m": 359.0,
+     "dias_cobertura": 283.7883008356546
+    },
+    {
+     "loja": "LOJA 04 - ARACAPÉ",
+     "sku": "107618",
+     "descricao": "PAPRICA DEFUMADA BRAZIL SELECTS A GRANEL KG",
+     "estoque": 127.398,
+     "custo_reposicao": 31.75,
+     "valor_custo": 4044.8865,
+     "qtd_3m": 25.47,
+     "dias_cobertura": 450.1696113074205
+    },
+    {
+     "loja": "LOJA 04 - ARACAPÉ",
+     "sku": "7839",
+     "descricao": "ESPONJA DE ACO DUPLA UN WISH",
+     "estoque": 9693.0,
+     "custo_reposicao": 0.41,
+     "valor_custo": 3974.13,
+     "qtd_3m": 1680.0,
+     "dias_cobertura": 519.2678571428571
+    },
+    {
+     "loja": "LOJA 04 - ARACAPÉ",
+     "sku": "107630",
+     "descricao": "MACA PERUANA GRANEL KG BRAZIL SELECTS",
+     "estoque": 60.885,
+     "custo_reposicao": 61.73,
+     "valor_custo": 3758.43105,
+     "qtd_3m": 7.57,
+     "dias_cobertura": 723.8639365918098
+    },
+    {
+     "loja": "LOJA 04 - ARACAPÉ",
+     "sku": "106549",
+     "descricao": "ACHOC LIQ NESTLE NESCAU TP LV180ML PG160ML",
+     "estoque": 2144.0,
+     "custo_reposicao": 1.66,
+     "valor_custo": 3559.04,
+     "qtd_3m": 19.0,
+     "dias_cobertura": 10155.78947368421
+    },
+    {
+     "loja": "LOJA 04 - ARACAPÉ",
+     "sku": "102257",
+     "descricao": "CEREAL MATINAL NESTLE NESCAU+SNOW FLAKES 440G",
+     "estoque": 278.0,
+     "custo_reposicao": 12.7,
+     "valor_custo": 3530.6,
+     "qtd_3m": 65.0,
+     "dias_cobertura": 384.9230769230769
+    }
+   ]
+  },
+  "ruptura_view": [
+   {
+    "situacao": "Sem classificação",
+    "n": 13706
+   },
+   {
+    "situacao": "Ruptura",
+    "n": 5567
+   },
+   {
+    "situacao": "Atenção",
+    "n": 2318
+   },
+   {
+    "situacao": "Crítico",
+    "n": 2112
+   }
+  ]
+ },
+ "vendas": {
+  "de": "2026-01",
+  "ate": "2026-12",
+  "linhas": 322025,
+  "produtos": 18465,
+  "qtd_total": 11530190.542,
+  "venda_total_set_nov": 20507672.3,
+  "lucro_total_set_nov": 5291986.53,
+  "por_mes": [
+   {
+    "ano": 2026,
+    "mes": 1,
+    "linhas": 27276,
+    "qtd": 1048044.841,
+    "venda": null,
+    "lucro": null,
+    "venda_nula": 27276
+   },
+   {
+    "ano": 2026,
+    "mes": 2,
+    "linhas": 27261,
+    "qtd": 997509.591,
+    "venda": null,
+    "lucro": null,
+    "venda_nula": 27261
+   },
+   {
+    "ano": 2026,
+    "mes": 3,
+    "linhas": 27524,
+    "qtd": 1044669.967,
+    "venda": null,
+    "lucro": null,
+    "venda_nula": 27524
+   },
+   {
+    "ano": 2026,
+    "mes": 4,
+    "linhas": 27295,
+    "qtd": 1028620.959,
+    "venda": null,
+    "lucro": null,
+    "venda_nula": 27295
+   },
+   {
+    "ano": 2026,
+    "mes": 5,
+    "linhas": 27735,
+    "qtd": 1073799.505,
+    "venda": null,
+    "lucro": null,
+    "venda_nula": 27735
+   },
+   {
+    "ano": 2026,
+    "mes": 6,
+    "linhas": 27486,
+    "qtd": 1033466.647,
+    "venda": null,
+    "lucro": null,
+    "venda_nula": 27486
+   },
+   {
+    "ano": 2026,
+    "mes": 7,
+    "linhas": 28198,
+    "qtd": 1076361.535,
+    "venda": null,
+    "lucro": null,
+    "venda_nula": 28198
+   },
+   {
+    "ano": 2026,
+    "mes": 8,
+    "linhas": 28718,
+    "qtd": 1107474.018,
+    "venda": null,
+    "lucro": null,
+    "venda_nula": 28718
+   },
+   {
+    "ano": 2026,
+    "mes": 9,
+    "linhas": 28147,
+    "qtd": 1040542.003,
+    "venda": 6931189.2,
+    "lucro": 1779019.28,
+    "venda_nula": 0
+   },
+   {
+    "ano": 2026,
+    "mes": 10,
+    "linhas": 28897,
+    "qtd": 1093157.028,
+    "venda": 7373059.95,
+    "lucro": 1892553.66,
+    "venda_nula": 0
+   },
+   {
+    "ano": 2026,
+    "mes": 11,
+    "linhas": 28190,
+    "qtd": 834341.354,
+    "venda": 6203423.15,
+    "lucro": 1620413.59,
+    "venda_nula": 0
+   },
+   {
+    "ano": 2026,
+    "mes": 12,
+    "linhas": 15298,
+    "qtd": 152203.094,
+    "venda": null,
+    "lucro": null,
+    "venda_nula": 15298
+   }
+  ],
+  "qtd_negativa": 0,
+  "lucro_negativo": 349,
+  "orfas": 0,
+  "sem_ppe": 501,
+  "top_produtos": [
+   {
+    "sku": "8162",
+    "descricao": "LEITE EM PO ITAMBE INTEGRAL SH 1KG",
+    "qtd": 6305.0,
+    "venda": 222070.44,
+    "lucro": 26085.24
+   },
+   {
+    "sku": "104228",
+    "descricao": "BOVINO LOMBO COM OSSO DIANT KG",
+    "qtd": 5991.952,
+    "venda": 195106.78,
+    "lucro": 59020.8
+   },
+   {
+    "sku": "100258",
+    "descricao": "QUEIJO COALHO JAGUARIBE KG",
+    "qtd": 3832.71,
+    "venda": 191223.51,
+    "lucro": 66878.41
+   },
+   {
+    "sku": "100255",
+    "descricao": "PEIXE CARA/TILAPIA KG PEIXARIA",
+    "qtd": 9985.017,
+    "venda": 189494.42,
+    "lucro": 43191.41
+   },
+   {
+    "sku": "104223",
+    "descricao": "BOVINO CARNE MOIDA MUSCULO",
+    "qtd": 4978.202,
+    "venda": 184370.86,
+    "lucro": 60351.06
+   },
+   {
+    "sku": "99223",
+    "descricao": "SOBREPALETA SUINA SADIA CONG KG",
+    "qtd": 7073.315,
+    "venda": 149146.28,
+    "lucro": 37426.26
+   },
+   {
+    "sku": "100295",
+    "descricao": "CARRE SUINO KG",
+    "qtd": 7711.51,
+    "venda": 146669.27,
+    "lucro": 49701.07
+   },
+   {
+    "sku": "100259",
+    "descricao": "QUEIJO MUSSARELA MILHA KG",
+    "qtd": 2347.477,
+    "venda": 140460.39,
+    "lucro": 53262.03
+   },
+   {
+    "sku": "97873",
+    "descricao": "CAFE A VACUO EXTRAFORTE SANTA CLARA 250G",
+    "qtd": 12042.0,
+    "venda": 138124.73,
+    "lucro": 13572.9
+   },
+   {
+    "sku": "100223",
+    "descricao": "CUPIM BOVINO KG",
+    "qtd": 3484.36,
+    "venda": 136206.37,
+    "lucro": 23932.68
+   },
+   {
+    "sku": "105410",
+    "descricao": "FRANGO KG INTEIRO",
+    "qtd": 13833.953,
+    "venda": 130053.63,
+    "lucro": 30515.91
+   },
+   {
+    "sku": "110740",
+    "descricao": "OVO SAO JOSE BCO GRANDE C/20UN",
+    "qtd": 11033.0,
+    "venda": 128814.58,
+    "lucro": 25706.78
+   },
+   {
+    "sku": "90981",
+    "descricao": "LEITE EM PO NESTLE NINHO INTEGRAL 750G",
+    "qtd": 4308.0,
+    "venda": 125570.34,
+    "lucro": 11160.14
+   },
+   {
+    "sku": "104236",
+    "descricao": "BOVINO PICADINHO BOV KG",
+    "qtd": 2770.453,
+    "venda": 118021.85,
+    "lucro": 39341.51
+   },
+   {
+    "sku": "36098",
+    "descricao": "OVO TIJUCA BCO GRANDE C/20UN",
+    "qtd": 9881.0,
+    "venda": 111897.11,
+    "lucro": 20110.11
+   }
+  ]
+ },
+ "cadastros": {
+  "produtos": {
+   "total": 116544,
+   "ativos": 28048,
+   "inativos": 88496,
+   "sem_categoria": 184,
+   "sem_subcategoria": 184,
+   "sem_familia": 184,
+   "sem_marca": 1538,
+   "sem_ean": 0,
+   "sem_descricao": 0,
+   "ean_duplicado": 0,
+   "sku_duplicado": 0,
+   "sem_ppe": 91968,
+   "sem_vendas": 98079,
+   "sem_fornecedor": 90731,
+   "sem_nada": 90081
+  },
+  "categorias": [
+   {
+    "descricao": "ARMARINHO",
+    "produtos": 39841
+   },
+   {
+    "descricao": "PERFUMARIA",
+    "produtos": 19461
+   },
+   {
+    "descricao": "BAZAR",
+    "produtos": 15378
+   },
+   {
+    "descricao": "LOJA",
+    "produtos": 6248
+   },
+   {
+    "descricao": "LIMPEZA",
+    "produtos": 5984
+   },
+   {
+    "descricao": "BEBIDAS",
+    "produtos": 3720
+   },
+   {
+    "descricao": "BOMBONIERE",
+    "produtos": 3471
+   },
+   {
+    "descricao": "MATINAIS",
+    "produtos": 2818
+   },
+   {
+    "descricao": "TEMPEROS",
+    "produtos": 2468
+   },
+   {
+    "descricao": "DESCARTAVEIS",
+    "produtos": 2306
+   },
+   {
+    "descricao": "BISCOITO",
+    "produtos": 2178
+   },
+   {
+    "descricao": "LATICINIOS",
+    "produtos": 1768
+   },
+   {
+    "descricao": "CONGELADOS",
+    "produtos": 1645
+   },
+   {
+    "descricao": "ESPACO SAUDAVEL",
+    "produtos": 1278
+   },
+   {
+    "descricao": "CEREAIS",
+    "produtos": 962
+   },
+   {
+    "descricao": "PADARIA PRODUCAO",
+    "produtos": 938
+   },
+   {
+    "descricao": "DOCES",
+    "produtos": 916
+   },
+   {
+    "descricao": "PET-SHOP",
+    "produtos": 826
+   },
+   {
+    "descricao": "FRIOS",
+    "produtos": 743
+   },
+   {
+    "descricao": "MASSAS",
+    "produtos": 618
+   },
+   {
+    "descricao": "HORTIFRUTI",
+    "produtos": 614
+   },
+   {
+    "descricao": "PADARIA",
+    "produtos": 589
+   },
+   {
+    "descricao": "ENLATADOS",
+    "produtos": 488
+   },
+   {
+    "descricao": "FRIGORIFICO",
+    "produtos": 428
+   },
+   {
+    "descricao": "OLEO E AZEITE",
+    "produtos": 252
+   },
+   {
+    "descricao": "PEIXARIA",
+    "produtos": 250
+   },
+   {
+    "descricao": "GRANJEIRO",
+    "produtos": 155
+   },
+   {
+    "descricao": "FRENTE DE LOJA",
+    "produtos": 17
+   }
+  ],
+  "subcategorias_orfas": 0,
+  "familias_orfas": 0,
+  "familias_sub_orfas": 0,
+  "marcas_sem_produtos": 0,
+  "fornecedores": {
+   "total": 1375,
+   "ativos": 1375,
+   "sem_cnpj": 1333,
+   "sem_codigo": 3,
+   "sem_email": 1373,
+   "sem_whatsapp": 1374,
+   "cnpj_dup": 0,
+   "sem_links": 3,
+   "top_links": [
+    {
+     "codigo": "63",
+     "razao_social": "J SLEIMAN S.A.COMERCIO DE PRODUTOS DE HIGIENE E ALIMENTOS",
+     "links": 4128
+    },
+    {
+     "codigo": "888",
+     "razao_social": "SUPERMERCADO UNIAO DA FAMILIA LTDA",
+     "links": 2599
+    },
+    {
+     "codigo": "1038",
+     "razao_social": "REDE INTEGRADA COMERCIO DE PRODUTOS ALIMENTICIOS LTDA.",
+     "links": 2486
+    },
+    {
+     "codigo": "37",
+     "razao_social": "COMERCIAL IBIAPINA LTDA FILIAL01",
+     "links": 2260
+    },
+    {
+     "codigo": "1192",
+     "razao_social": "J SLEIMAN E CIA LTDA",
+     "links": 2070
+    },
+    {
+     "codigo": "596",
+     "razao_social": "PONTO G DISTRIBUIDORA LTDA",
+     "links": 1578
+    },
+    {
+     "codigo": "375",
+     "razao_social": "BACHA & CIA LTDA",
+     "links": 1357
+    },
+    {
+     "codigo": "1056",
+     "razao_social": "COMERCIAL DE MIUDEZAS FREITAS LTDA",
+     "links": 1138
+    },
+    {
+     "codigo": "21",
+     "razao_social": "EMPRESA BRASILEIRA DE DISTRIBUICAO LTDA",
+     "links": 1123
+    },
+    {
+     "codigo": "17",
+     "razao_social": "JOTUJE DISTRIBUIDORA LTDA",
+     "links": 990
+    }
+   ]
+  },
+  "usuarios": {
+   "total": 1,
+   "ativos": 1,
+   "perfis": [
+    {
+     "perfil": "admin",
+     "n": 1
+    }
+   ],
+   "sem_loja": 0
+  },
+  "acesso_permissoes": 0
+ },
+ "preco": {
+  "analises": {
+   "linhas": 29600,
+   "de": "2026-11-02",
+   "ate": "2026-12-10",
+   "datas": 34,
+   "nfs": 2913,
+   "skus": 7955,
+   "fornecedores": 182,
+   "sem_custo_atual": 0,
+   "sem_produto": 0
+  },
+  "tabelado": {
+   "linhas": 163,
+   "fornecedores": 1,
+   "produtos": 163,
+   "sem_venda": 0,
+   "sem_custo": 0,
+   "venda_menor_custo": 0,
+   "por_fornecedor": [
+    {
+     "codigo": "14",
+     "razao_social": "NORSA REFRIGERANTES S.A",
+     "itens": 163
+    }
+   ]
+  },
+  "variacao": [
+   {
+    "tab": "margens",
+    "linhas": 14022,
+    "min_total": -566.8271803103264,
+    "max_total": 84.96993987975952,
+    "nulos": 0
+   },
+   {
+    "tab": "markup",
+    "linhas": 14022,
+    "min_total": -85.0036106876354,
+    "max_total": 565.3333333333334,
+    "nulos": 0
+   }
+  ],
+  "produtos_sem_variacao": 102522
+ },
+ "compras": {
+  "cotacoes": [
+   {
+    "status": "rascunho",
+    "n": 2
+   },
+   {
+    "status": "aprovada",
+    "n": 2
+   }
+  ],
+  "cotacoes_detalhe": [
+   {
+    "codigo": "COT-2026-00017",
+    "titulo": "teste",
+    "status": "rascunho",
+    "criado_em": "2026-11-22 14:07:53.860536+00:00",
+    "finalizada_em": null,
+    "itens": 0,
+    "envios": 0,
+    "respostas": 0
+   },
+   {
+    "codigo": "COT-2026-00016",
+    "titulo": "Bebidas",
+    "status": "rascunho",
+    "criado_em": "2026-11-20 13:37:00.830569+00:00",
+    "finalizada_em": null,
+    "itens": 0,
+    "envios": 0,
+    "respostas": 0
+   },
+   {
+    "codigo": "COT-2026-00015",
+    "titulo": "Teste 04",
+    "status": "aprovada",
+    "criado_em": "2026-11-12 23:01:01.937118+00:00",
+    "finalizada_em": "2026-11-12 23:01:17.292000+00:00",
+    "itens": 11,
+    "envios": 2,
+    "respostas": 2
+   },
+   {
+    "codigo": "COT-2026-00002",
+    "titulo": "Teste 02",
+    "status": "aprovada",
+    "criado_em": "2026-11-12 11:54:03.130345+00:00",
+    "finalizada_em": "2026-11-12 11:54:48.233000+00:00",
+    "itens": 11,
+    "envios": 2,
+    "respostas": 2
+   }
+  ],
+  "cotacao_itens_sem_produto": 22,
+  "envios": [
+   {
+    "status": "respondido",
+    "n": 4
+   }
+  ],
+  "respostas": {
+   "n": 4,
+   "total": 19690.0,
+   "sem_total": 0
+  },
+  "respostas_itens": {
+   "n": 44,
+   "indisponiveis": 0,
+   "sem_preco": 0
+  },
+  "resultados": {
+   "n": 22,
+   "economia_total": 12280.0,
+   "economia_negativa": 0
+  },
+  "aprovadas": {
+   "n": 22,
+   "automaticas": 11
+  },
+  "pedidos": [
+   {
+    "status": "gerado",
+    "n": 2,
+    "total": 2850.0
+   },
+   {
+    "status": "enviado",
+    "n": 3,
+    "total": 2249.1
+   }
+  ],
+  "pedidos_detalhe": [
+   {
+    "numero": "PED-2026-00001",
+    "status": "enviado",
+    "valor_total": 1334.1,
+    "data_pedido": "2026-11-12",
+    "recebido": false,
+    "nota_fiscal": null,
+    "itens": 11
+   },
+   {
+    "numero": "PED-2026-00005",
+    "status": "enviado",
+    "valor_total": 135.0,
+    "data_pedido": "2026-11-12",
+    "recebido": false,
+    "nota_fiscal": null,
+    "itens": 6
+   },
+   {
+    "numero": "PED-2026-00004",
+    "status": "gerado",
+    "valor_total": 2020.0,
+    "data_pedido": "2026-11-12",
+    "recebido": false,
+    "nota_fiscal": null,
+    "itens": 5
+   },
+   {
+    "numero": "PED-2026-00006",
+    "status": "gerado",
+    "valor_total": 830.0,
+    "data_pedido": "2026-11-12",
+    "recebido": false,
+    "nota_fiscal": null,
+    "itens": 5
+   },
+   {
+    "numero": "PED-2026-00003",
+    "status": "enviado",
+    "valor_total": 780.0,
+    "data_pedido": "2026-11-12",
+    "recebido": false,
+    "nota_fiscal": null,
+    "itens": 6
+   }
+  ],
+  "pedido_itens_diverg": {
+   "n": 33,
+   "qtd_nf_diferente": 33,
+   "custo_nf_diferente": 33
+  },
+  "sugestoes": [
+   {
+    "status": "rascunho",
+    "n": 1
+   }
+  ],
+  "sugestoes_pedidos": [
+   {
+    "status": "gerado",
+    "n": 2,
+    "total": 4034.3400000000006
+   }
+  ],
+  "lista_produtos": {
+   "n": 34,
+   "sem_produto": 34,
+   "sku_sem_cadastro": 2
+  }
+ },
+ "fiscal": {
+  "xml": {
+   "n": 972,
+   "de": "2026-11-21 13:04:24.390440+00:00",
+   "ate": "2026-11-28 20:20:20.582209+00:00",
+   "lojas": 1,
+   "sem_manifestacao": 972,
+   "manifestacao": [
+    {
+     "manifestacao": "(sem)",
+     "n": 972
+    }
+   ],
+   "por_mes": [
+    {
+     "mes": "2026-11-01",
+     "n": 972
+    }
+   ]
+  },
+  "xml_pedidos": [
+   {
+    "status": "concluido",
+    "n": 2
+   }
+  ],
+  "ncm": {
+   "n": 15157,
+   "vencidos": 0,
+   "sem_fim": 0
+  },
+  "cest": {
+   "n": 2185,
+   "vencidos": 1147
+  }
+ },
+ "encartes_auditoria": {
+  "encartes": [
+   {
+    "codigo": "ENC-2026-00001",
+    "nome": "Encarte de Natal",
+    "data_inicial": "2026-11-29",
+    "data_final": "2026-11-29",
+    "itens": 214
+   }
+  ],
+  "encarte_itens": {
+   "n": 214,
+   "sem_produto": 0,
+   "sem_preco": 0
+  },
+  "pontos_extras": 0,
+  "auditorias": [
+   {
+    "loja_id": "e7b34df9-e875-416b-af68-3d63ef3302f2",
+    "remetente_nome": "Cleilson",
+    "data_cadastro": "2026-11-22 16:28:10.869308+00:00",
+    "enviado_email": false,
+    "qtd_deposito": 9,
+    "qtd_auditada": 18,
+    "percentual": 50.0
+   },
+   {
+    "loja_id": "e7b34df9-e875-416b-af68-3d63ef3302f2",
+    "remetente_nome": "Cleilson",
+    "data_cadastro": "2026-11-22 16:30:10.984316+00:00",
+    "enviado_email": false,
+    "qtd_deposito": 10,
+    "qtd_auditada": 18,
+    "percentual": 55.56
+   }
+  ],
+  "auditoria_itens": {
+   "auditados": 0,
+   "deposito": 0
+  },
+  "val_itens": 0,
+  "produto_imagens": 0,
+  "bi_relatorios": [
+   {
+    "titulo": "Vendas Claeck — Painel HTML",
+    "url": "vendas.html",
+    "ativo": true
+   }
+  ]
+ },
+ "agregados": {
+  "estoque_vendas": {
+   "linhas": 51769,
+   "sem_categoria": 51769,
+   "total_divergente": 0,
+   "ultima_atualizacao": "06/12/2026 02:02"
+  },
+  "estoque_divergente_ppe": {
+   "comparados": 51551,
+   "divergentes": 18158
+  },
+  "giro_view": [
+   {
+    "loja_id": "42ad3c3e-ea4b-4eaa-8a46-86caa79e5a0f",
+    "ano": 2026,
+    "itens": 4480
+   },
+   {
+    "loja_id": "b7a4f02e-581b-4e60-9beb-917b9cf7f94c",
+    "ano": 2026,
+    "itens": 5926
+   },
+   {
+    "loja_id": "d51d158a-d7c3-4212-a151-95162e36db43",
+    "ano": 2026,
+    "itens": 6337
+   },
+   {
+    "loja_id": "e7b34df9-e875-416b-af68-3d63ef3302f2",
+    "ano": 2026,
+    "itens": 6960
+   }
+  ]
+ },
+ "acoes": [
+  {
+   "prioridade": "P0",
+   "area": "Preço",
+   "problema": "Produtos vendendo abaixo do custo com estoque",
+   "numeros": "8 itens, perda de R$ 1.082,05 no estoque",
+   "correcao": "Corrigir o preço: linguiça calabresa 100207 L4 (custo R$ 43,11, preço R$ 29,90 — verificar o custo antes, parece alto); máscaras Nativa 119357/119360 → R$ 29,99; lasanha Brandini 109792 L2 → R$ 13,99."
+  },
+  {
+   "prioridade": "P0",
+   "area": "Preço",
+   "problema": "Estoque com preço zero",
+   "numeros": "134 vínculos, 1.074,5 un, R$ 19.564,45 a custo",
+   "correcao": "Cadastrar o preço de venda ou baixar o estoque."
+  },
+  {
+   "prioridade": "P0",
+   "area": "Preço",
+   "problema": "Preço divergente entre lojas (≥ 15%)",
+   "numeros": "3.661 SKUs",
+   "correcao": "Revisar os maiores: tempero lemon pepper R$ 5,99 x R$ 108,80; papel laminado R$ 1,99 x R$ 31,99."
+  },
+  {
+   "prioridade": "P1",
+   "area": "Estoque",
+   "problema": "Estoque negativo",
+   "numeros": "2.356 vínculos, -36.989 un",
+   "correcao": "Tirar as taxas (TX OUTROS, TAXA DE ENTREGA) do controle de estoque; corrigir a pesagem/baixa dos frescos (peixe, cebolinha, salgados)."
+  },
+  {
+   "prioridade": "P1",
+   "area": "Estoque",
+   "problema": "Estoque parado sem venda em 3 meses",
+   "numeros": "5.758 vínculos, R$ 644.672,39",
+   "correcao": "Revisar dianteiro bovino (venda zerou em setembro) e cerveja Bohemia (sem venda desde setembro); ação de giro ou baixa."
+  },
+  {
+   "prioridade": "P1",
+   "area": "Estoque",
+   "problema": "Cobertura acima de 180 dias",
+   "numeros": "2.535 vínculos, R$ 1.123.197,35",
+   "correcao": "Suspender a compra desses itens até girar o estoque."
+  },
+  {
+   "prioridade": "P1",
+   "area": "Estoque",
+   "problema": "Ruptura (vendeu no trimestre, estoque ≤ 0)",
+   "numeros": "9.275 vínculos, R$ 2.761.093,35 vendidos em 3 meses",
+   "correcao": "Repor os de maior venda (peixe, feijão, ovos, café, carnes)."
+  },
+  {
+   "prioridade": "P1",
+   "area": "Dados",
+   "problema": "Agregado de vendas desatualizado",
+   "numeros": "Última atualização 06/12; 18.158 divergências (35%) vs PPE",
+   "correcao": "Recarregar produto_estoque_vendas_mensais após cada carga de Dados Básicos."
+  },
+  {
+   "prioridade": "P1",
+   "area": "Fiscal",
+   "problema": "XMLs sem manifestação",
+   "numeros": "972 XMLs de nov/2026, 0 manifestados",
+   "correcao": "Manifestar os XMLs e retomar a baixa automática (parada desde 28/11)."
+  },
+  {
+   "prioridade": "P1",
+   "area": "Fiscal",
+   "problema": "CEST vencidos",
+   "numeros": "1.147 de 2.185",
+   "correcao": "Atualizar a tabela CEST."
+  },
+  {
+   "prioridade": "P2",
+   "area": "Cadastro",
+   "problema": "Base de produtos inchada",
+   "numeros": "88.496 inativos (76%); 90.081 sem vínculo",
+   "correcao": "Manter os inativos fora das buscas; avaliar limpeza dos sem uso."
+  },
+  {
+   "prioridade": "P2",
+   "area": "Cadastro",
+   "problema": "Fornecedores sem CNPJ",
+   "numeros": "1.333 de 1.375 (97%)",
+   "correcao": "Completar o CNPJ dos principais (a busca no CISSPoder é por CNPJ)."
+  },
+  {
+   "prioridade": "P2",
+   "area": "Cadastro",
+   "problema": "Unidade inconsistente",
+   "numeros": "146 produtos com 'un' minúsculo",
+   "correcao": "Padronizar para UN."
+  },
+  {
+   "prioridade": "P2",
+   "area": "Compras",
+   "problema": "Cotação só com dados de teste",
+   "numeros": "4 cotações, 2 rascunhos vazios; 22 itens com SKU inexistente",
+   "correcao": "Apagar os testes ou concluir uma cotação real."
+  },
+  {
+   "prioridade": "P2",
+   "area": "Compras",
+   "problema": "Pedidos gerados sem recebimento",
+   "numeros": "5 pedidos de 12/11, nenhum recebido, sem NF",
+   "correcao": "Dar baixa/confirmação ou cancelar os testes."
+  },
+  {
+   "prioridade": "P2",
+   "area": "Compras",
+   "problema": "Lista de produtos sem vínculo",
+   "numeros": "34 itens, nenhum com produto_id",
+   "correcao": "Vincular os itens ao cadastro de produtos."
+  },
+  {
+   "prioridade": "P2",
+   "area": "Auditoria",
+   "problema": "Auditorias sem detalhe",
+   "numeros": "2 auditorias, 0 itens auditados",
+   "correcao": "Registrar os itens auditados ou apagar os cabeçalhos."
+  }
+ ]
+}
