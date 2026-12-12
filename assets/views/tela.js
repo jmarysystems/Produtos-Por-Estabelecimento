@@ -89,7 +89,7 @@ export async function render(raiz, ctx) {
   let campo = 'todos';       // todos | sku | ean | descricao | estabelecimento
   let situacao = 'ativo';    // ativo | inativo | todos
   let carregados = [];
-  let total = 0;
+  let temMais = false;
 
   raiz.innerHTML = `
     <div class="cartao" style="margin-bottom:16px">
@@ -174,26 +174,27 @@ export async function render(raiz, ctx) {
   }
 
   function consulta(offset) {
-    let q = sb.from('produto_por_estabelecimento')
-      .select('id, estoque, preco_online, preco_offline, custo_reposicao, custo_ultima_compra, produtos!inner(id, sku, ean, descricao, unidade)',
-        { count: 'exact' })
-      .eq('loja_id', atual.id);
+    // Parte de produtos ordenados por SKU (índice único) e só confere o
+    // vínculo com a loja até completar a página. A consulta antiga partia
+    // dos vínculos, juntava tudo, ordenava e contava o total exato —
+    // estourava o statement timeout com ~20 mil vínculos por loja.
+    // Busca 1 linha a mais para saber se há próxima página, sem count.
+    let q = sb.from('produtos')
+      .select('id, sku, ean, descricao, unidade, produto_por_estabelecimento!inner(id, estoque, preco_online, preco_offline, custo_reposicao, custo_ultima_compra)')
+      .eq('produto_por_estabelecimento.loja_id', atual.id);
 
     if (situacao !== 'todos') {
-      q = q.eq('produtos.ativo', situacao === 'ativo');
+      q = q.eq('ativo', situacao === 'ativo');
     }
 
     if (termo) {
-      if (campo === 'sku') q = q.eq('produtos.sku', termo);
-      else if (campo === 'ean') q = q.eq('produtos.ean', termo);
-      else if (campo === 'descricao') q = q.ilike('produtos.descricao', `%${termo}%`);
-      else {
-        q = q.or(`sku.ilike.%${termo}%,ean.ilike.%${termo}%,descricao.ilike.%${termo}%`,
-          { foreignTable: 'produtos' });
-      }
+      if (campo === 'sku') q = q.eq('sku', termo);
+      else if (campo === 'ean') q = q.eq('ean', termo);
+      else if (campo === 'descricao') q = q.ilike('descricao', `%${termo}%`);
+      else q = q.or(`sku.ilike.%${termo}%,ean.ilike.%${termo}%,descricao.ilike.%${termo}%`);
     }
 
-    return q.order('produtos(sku)', { ascending: true }).range(offset, offset + TAMANHO - 1);
+    return q.order('sku', { ascending: true }).range(offset, offset + TAMANHO);
   }
 
   async function carregar(resetar) {
@@ -203,11 +204,21 @@ export async function render(raiz, ctx) {
     alvo.innerHTML = '<div class="carregando">Carregando…</div>';
 
     try {
-      const { data, count, error } = await consulta(carregados.length);
+      const { data, error } = await consulta(carregados.length);
       if (error) throw new Error(error.message);
 
-      carregados = carregados.concat(data || []);
-      total = count || 0;
+      const linhas = (data || []).map((p) => {
+        const v = Array.isArray(p.produto_por_estabelecimento)
+          ? p.produto_por_estabelecimento[0]
+          : p.produto_por_estabelecimento;
+        return {
+          ...v,
+          produtos: { id: p.id, sku: p.sku, ean: p.ean, descricao: p.descricao, unidade: p.unidade },
+        };
+      });
+
+      temMais = linhas.length > TAMANHO;
+      carregados = carregados.concat(linhas.slice(0, TAMANHO));
       desenharTabela();
     } catch (erro) {
       alvo.innerHTML = `<div class="erro">${ui.esc(erro.message)}</div>`;
@@ -226,7 +237,7 @@ export async function render(raiz, ctx) {
     const totalEstoque = carregados.reduce((s, v) => s + (Number(v.estoque) || 0), 0);
 
     alvo.innerHTML = `
-      <p class="sub">${ui.num(carregados.length, 0)} de ${ui.num(total, 0)} produto(s)</p>
+      <p class="sub">${ui.num(carregados.length, 0)} produto(s) carregado(s)${temMais ? ' — há mais' : ''}</p>
       <div class="tabela-rolagem"><table>
         <thead><tr><th>SKU</th><th>EAN</th><th>Descrição</th><th>Un.</th>
           <th class="num">Estoque</th><th></th></tr></thead>
@@ -250,8 +261,8 @@ export async function render(raiz, ctx) {
           <th class="num">${ui.num(totalEstoque, 3)}</th><th></th></tr></tfoot>
       </table></div>`;
 
-    botaoMais.hidden = carregados.length >= total;
-    botaoMais.textContent = `Carregar mais (${carregados.length} de ${total})`;
+    botaoMais.hidden = !temMais;
+    botaoMais.textContent = `Carregar mais (${carregados.length} carregados)`;
     ligarAcoes();
   }
 
