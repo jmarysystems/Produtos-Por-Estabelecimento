@@ -30,7 +30,7 @@ export async function render(raiz, ctx) {
   let ordenar = 'sku';          // 'sku' | id da loja
   let carregados = [];
   let vinculos = new Map();
-  let total = 0;
+  let temMais = false;
   let exportando = false;
   let pedido = 0;   // ignora respostas fora de ordem
 
@@ -132,7 +132,7 @@ export async function render(raiz, ctx) {
         + 'produto_por_estabelecimento!inner(estoque)'
         + (fornecedor ? ', produto_por_fornecedor!inner(fornecedor_id)' : '');
 
-      let q = sb.from('produtos').select(colunasSelect, { count: 'exact' });
+      let q = sb.from('produtos').select(colunasSelect);
 
       q = aplicarProdutoFiltros(q);
       if (fornecedor) {
@@ -148,25 +148,27 @@ export async function render(raiz, ctx) {
         q = q.lte('produto_por_estabelecimento.estoque', 15);
       }
 
-      const { data, count, error } = await q
-        .order('sku').range(offset, offset + TAMANHO - 1);
+      const { data, error } = await q
+        .order('sku').range(offset, offset + TAMANHO);
 
       if (error) throw new Error(error.message);
-      return { itens: data || [], total: count || 0, base: null };
+      const linhas = data || [];
+      return { itens: linhas.slice(0, TAMANHO), temMais: linhas.length > TAMANHO, base: null };
     }
 
     if (ordenar === 'sku') {
       const colunasSelect = 'id, sku, ean, descricao, unidade'
         + (fornecedor ? ', produto_por_fornecedor!inner(fornecedor_id)' : '');
 
-      let q = sb.from('produtos').select(colunasSelect, { count: 'exact' });
+      let q = sb.from('produtos').select(colunasSelect);
       q = aplicarProdutoFiltros(q);
       if (fornecedor) {
         q = q.eq('produto_por_fornecedor.fornecedor_id', fornecedor.id);
       }
-      const { data, count, error } = await q.order('sku').range(offset, offset + TAMANHO - 1);
+      const { data, error } = await q.order('sku').range(offset, offset + TAMANHO);
       if (error) throw new Error(error.message);
-      return { itens: data || [], total: count || 0, base: null };
+      const linhas = data || [];
+      return { itens: linhas.slice(0, TAMANHO), temMais: linhas.length > TAMANHO, base: null };
     }
 
     // ordenado pelo estoque de uma loja
@@ -174,23 +176,23 @@ export async function render(raiz, ctx) {
       + (fornecedor ? ', produto_por_fornecedor!inner(fornecedor_id)' : '');
 
     let q = sb.from('produto_por_estabelecimento')
-      .select(`id, estoque, produto_id, produtos!inner(${camposProduto})`,
-        { count: 'exact' })
+      .select(`id, estoque, produto_id, produtos!inner(${camposProduto})`)
       .eq('loja_id', ordenar);
 
     q = aplicarProdutoFiltros(q, 'produtos');
     if (fornecedor) {
       q = q.eq('produtos.produto_por_fornecedor.fornecedor_id', fornecedor.id);
     }
-    const { data, count, error } = await q
+    const { data, error } = await q
       .order('estoque', { ascending: false })
-      .range(offset, offset + TAMANHO - 1);
+      .range(offset, offset + TAMANHO);
 
     if (error) throw new Error(error.message);
+    const linhas = (data || []).slice(0, TAMANHO);
     return {
-      itens: (data || []).map((v) => ({ ...v.produtos })),
-      total: count || 0,
-      base: data || [],
+      itens: linhas.map((v) => ({ ...v.produtos })),
+      temMais: (data || []).length > TAMANHO,
+      base: linhas,
     };
   }
 
@@ -224,7 +226,7 @@ export async function render(raiz, ctx) {
       if (meuPedido !== pedido) return;      // resposta antiga: descarta
 
       carregados = carregados.concat(resp.itens);
-      total = resp.total;
+      temMais = resp.temMais;
       await carregarVinculos(resp.itens, resp.base);
       desenhar();
     } catch (erro) {
@@ -241,7 +243,7 @@ export async function render(raiz, ctx) {
       baixo: 'ESTOQUE BAIXO (até 15 un.)',
       ambos: 'RUPTURA E ESTOQUE BAIXO',
     };
-    resumo.textContent = `${ui.num(carregados.length, 0)} de ${ui.num(total, 0)} produto(s)`
+    resumo.textContent = `${ui.num(carregados.length, 0)} produto(s) carregado(s)${temMais ? ' — há mais' : ''}`
       + (base ? ` · ordenado por ${base.codigo}` : '')
       + (rotulos[ordenar] ? ` · ${rotulos[ordenar]}` : '')
       + (fornecedor ? ` · ${fornecedor.nome}` : '');
@@ -301,8 +303,8 @@ export async function render(raiz, ctx) {
         </tfoot>
       </table></div>`;
 
-    botaoMais.hidden = carregados.length >= total;
-    botaoMais.textContent = `Carregar mais (${carregados.length} de ${total})`;
+    botaoMais.hidden = !temMais;
+    botaoMais.textContent = `Carregar mais (${carregados.length} carregados)`;
     ligar();
   }
 
@@ -358,7 +360,7 @@ export async function render(raiz, ctx) {
     let offset = 0;
     let totalLido = 0;
 
-    while (offset < Math.min(total || MAX_EXPORT, MAX_EXPORT)) {
+    while (offset < MAX_EXPORT) {
       botaoExportar.textContent = `Lendo… ${totalLido}`;
       const resp = await pagina(offset);
       if (!resp.itens.length) break;
