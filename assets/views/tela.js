@@ -5,10 +5,36 @@ import * as ui from '../ui.js?v=20261205g';
 const TAMANHO = 100;
 
 
+/**
+ * Compra somada das notas (Análise de Preço de Venda): quantidade =
+ * QTD NF ENTRADA de cada nota, valor = valor_compra de cada nota.
+ * Sem ano/mês soma todas as notas; com ano/mês, só as do mês.
+ */
+async function compraDasNotas(lojaId, produtoId, ano, mes) {
+  let consulta = sb.from('preco_analises')
+    .select('qtd_nf_entrada, valor_compra')
+    .eq('loja_id', lojaId)
+    .eq('produto_id', produtoId);
+  if (ano && mes) {
+    const inicio = `${ano}-${String(mes).padStart(2, '0')}-01`;
+    const fim = mes === 12
+      ? `${ano + 1}-01-01`
+      : `${ano}-${String(mes + 1).padStart(2, '0')}-01`;
+    consulta = consulta.gte('data', inicio).lt('data', fim);
+  }
+  const { data } = await consulta;
+  const linhas = data || [];
+  return {
+    quantidade: linhas.reduce(
+      (s, l) => s + (Number(l.qtd_nf_entrada) || 0), 0),
+    valor: linhas.reduce((s, l) => s + (Number(l.valor_compra) || 0), 0),
+  };
+}
+
 /** Soma de todos os meses: quantidade, venda, lucro, custo e indicadores. */
 async function totaisDoProduto(lojaId, produtoId) {
   const { data } = await sb.from('produto_vendas_mensais')
-    .select('quantidade, valor_venda, valor_lucro, quantidade_comprada, valor_compra')
+    .select('quantidade, valor_venda, valor_lucro')
     .eq('loja_id', lojaId)
     .eq('produto_id', produtoId);
 
@@ -17,10 +43,10 @@ async function totaisDoProduto(lojaId, produtoId) {
   const venda = linhas.reduce((s, l) => s + (Number(l.valor_venda) || 0), 0);
   const lucro = linhas.reduce((s, l) => s + (Number(l.valor_lucro) || 0), 0);
   const custo = venda - lucro;
-  const qtdComprada = linhas.reduce(
-    (s, l) => s + (Number(l.quantidade_comprada) || 0), 0);
-  const valorCompra = linhas.reduce(
-    (s, l) => s + (Number(l.valor_compra) || 0), 0);
+  const compra = await compraDasNotas(lojaId, produtoId).catch(
+    () => ({ quantidade: 0, valor: 0 }));
+  const qtdComprada = compra.quantidade;
+  const valorCompra = compra.valor;
 
   return {
     qtd,
@@ -367,9 +393,11 @@ export async function render(raiz, ctx) {
                       .join('')}
                   </select></label>
                 <label class="campo"><span>Quantidade Comprada</span>
-                  <input id="quantidade-comprada" type="number" step="0.001" value="0"></label>
+                  <input id="quantidade-comprada" type="number" step="0.001" value="0" readonly
+                         style="background:#f1f5f9;font-weight:600"></label>
                 <label class="campo"><span>Valor Compra (R$)</span>
-                  <input id="valor-compra" type="number" step="0.01" value="0"></label>
+                  <input id="valor-compra" type="number" step="0.01" value="0" readonly
+                         style="background:#f1f5f9;font-weight:600"></label>
                 <label class="campo"><span>Quantidade Vendida</span>
                   <input id="quantidade-vendida" type="number" step="0.001" value="0"></label>
                 <label class="campo"><span>Valor Venda (R$)</span>
@@ -555,9 +583,12 @@ export async function render(raiz, ctx) {
           }
 
           corpo.querySelector('#quantidade-vendida').value = quantidade;
-          corpo.querySelector('#quantidade-comprada').value =
-            data?.quantidade_comprada ?? 0;
-          corpo.querySelector('#valor-compra').value = data?.valor_compra ?? 0;
+          compraDasNotas(atual.id, produtoId, ano, mes).then((compra) => {
+            corpo.querySelector('#quantidade-comprada').value =
+              compra.quantidade.toFixed(3);
+            corpo.querySelector('#valor-compra').value =
+              compra.valor.toFixed(2);
+          }).catch(() => {});
           campoVenda.value = data?.valor_venda ?? 0;
           campoLucro.value = data?.valor_lucro ?? 0;
           recalcular();
@@ -599,9 +630,6 @@ export async function render(raiz, ctx) {
           const ano = Number(corpo.querySelector('#ano').value) || anoAtual;
           const mes = Number(corpo.querySelector('#mes').value) || mesAtual;
           const quantidade = Number(corpo.querySelector('#quantidade-vendida').value) || 0;
-          const quantidadeComprada =
-            Number(corpo.querySelector('#quantidade-comprada')?.value) || 0;
-          const valorCompra = Number(corpo.querySelector('#valor-compra')?.value) || 0;
           const vendaValor = Number(campoVenda.value) || 0;
           const lucroValor = Number(campoLucro.value) || 0;
           const margem = Number(campoMargem.value) || 0;
@@ -631,8 +659,6 @@ export async function render(raiz, ctx) {
               ano,
               mes,
               quantidade,
-              quantidade_comprada: quantidadeComprada,
-              valor_compra: valorCompra,
               valor_venda: vendaValor,
               valor_lucro: lucroValor,
               percentual_lucro: margem,
@@ -803,9 +829,11 @@ export async function render(raiz, ctx) {
                 .join('')}
             </select></label>
           <label class="campo"><span>Quantidade Comprada</span>
-            <input id="quantidade-comprada" type="number" step="0.001" value="0"></label>
+            <input id="quantidade-comprada" type="number" step="0.001" value="0" readonly
+                         style="background:#f1f5f9;font-weight:600"></label>
           <label class="campo"><span>Valor Compra (R$)</span>
-            <input id="valor-compra" type="number" step="0.01" value="0"></label>
+            <input id="valor-compra" type="number" step="0.01" value="0" readonly
+                         style="background:#f1f5f9;font-weight:600"></label>
           <label class="campo"><span>Quantidade Vendida</span>
             <input id="quantidade-vendida" type="number" step="0.001" value="0"></label>
           <label class="campo"><span>Valor Venda (R$)</span>
@@ -983,9 +1011,6 @@ export async function render(raiz, ctx) {
         const mesInformado = Number(corpo.querySelector('#mes').value)
           || (new Date().getMonth() + 1);
         const quantidade = Number(corpo.querySelector('#quantidade-vendida').value) || 0;
-        const quantidadeComprada =
-          Number(corpo.querySelector('#quantidade-comprada')?.value) || 0;
-        const valorCompra = Number(corpo.querySelector('#valor-compra')?.value) || 0;
         const valorVenda = Number(campoVenda.value) || 0;
         const valorLucro = Number(campoLucro.value) || 0;
         const percentual = Number(campoPercentual.value) || 0;
@@ -1018,8 +1043,6 @@ export async function render(raiz, ctx) {
           ano: anoInformado,
           mes: mesInformado,
           quantidade,
-          quantidade_comprada: quantidadeComprada,
-          valor_compra: valorCompra,
           valor_venda: valorVenda,
           valor_lucro: valorLucro,
           percentual_lucro: percentual,
