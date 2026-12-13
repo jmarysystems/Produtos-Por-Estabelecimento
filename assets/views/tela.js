@@ -66,7 +66,7 @@ async function custosDaAnalise(lojaId, produtoId) {
     Mais recente = maior data; desempate por maior criado_em. */
 async function analiseCadastro(lojaId, produtoId) {
   const { data } = await sb.from('preco_analises')
-    .select('margem_lucro, margem_praticada, data, criado_em')
+    .select('id, margem_lucro, margem_praticada, data, criado_em')
     .eq('loja_id', lojaId)
     .eq('produto_id', produtoId)
     .order('data', { ascending: false })
@@ -371,16 +371,10 @@ export async function render(raiz, ctx) {
             </div>
 
             <div class="painel-modal oculto" id="painel-cadastro">
-              <div class="grade grade-2">
-                <label class="campo"><span>% Marckup Cadastro</span>
-                  <input id="cad-marckup" type="text" value="—" readonly
-                         style="background:#f1f5f9;font-weight:600"></label>
-                <label class="campo"><span>% Margem Praticada</span>
-                  <input id="cad-margem" type="text" value="—" readonly
-                         style="background:#f1f5f9;font-weight:600"></label>
-              </div>
+              <div id="cadastro-lojas"></div>
               <p class="sub" style="margin-top:10px">Valores da linha mais recente da
-                Análise de Preço de Venda para este produto nesta loja.</p>
+                Análise de Preço de Venda para este produto em cada loja.
+                Só a loja selecionada pode ser editada.</p>
             </div>
 
             <div class="linha-acoes" style="margin-top:12px">
@@ -441,22 +435,45 @@ export async function render(raiz, ctx) {
 
         preencherMedias();
 
-        // preenche a aba Cadastro com a análise mais recente deste produto
-        // nesta loja (carrega ao abrir o modal, não só ao clicar na aba)
+        // aba Cadastro: uma linha por loja (Loja - % Marckup Cadastro -
+        // % Margem Praticada), valores da análise mais recente do produto
+        // em cada loja; só a loja clicada fica editável
+        let cadastroAtual = null;
         const preencherCadastro = async () => {
-          const campoMarckup = corpo.querySelector('#cad-marckup');
-          const campoMargem = corpo.querySelector('#cad-margem');
-          if (!campoMarckup || !campoMargem) return;
-          try {
-            const linha = await analiseCadastro(atual.id, produtoId);
-            campoMarckup.value = linha?.margem_lucro == null
-              ? '—' : Number(linha.margem_lucro).toFixed(2);
-            campoMargem.value = linha?.margem_praticada == null
-              ? '—' : Number(linha.margem_praticada).toFixed(2);
-          } catch (erro) {
-            campoMarckup.value = '—';
-            campoMargem.value = '—';
-          }
+          const alvoCadastro = corpo.querySelector('#cadastro-lojas');
+          if (!alvoCadastro) return;
+          const linhas = await Promise.all(lojas.map(async (loja) => ({
+            loja,
+            linha: await analiseCadastro(loja.id, produtoId).catch(() => null),
+          })));
+          const fmt = (v) => (v == null ? '—' : Number(v).toFixed(2));
+          alvoCadastro.innerHTML = `
+            <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:12px;
+                        font-weight:600;margin-bottom:6px">
+              <span>Loja</span><span>% Marckup Cadastro</span>
+              <span>% Margem Praticada</span>
+            </div>
+            ${linhas.map(({ loja, linha }) => {
+              const editavel = atual && loja.id === atual.id && linha;
+              const estilo = editavel ? 'font-weight:600'
+                : 'background:#f1f5f9;font-weight:600';
+              return `<div style="display:grid;grid-template-columns:1fr 1fr 1fr;
+                          gap:12px;align-items:center;margin-bottom:8px">
+                <span>${ui.esc(loja.nome)}${atual && loja.id === atual.id ? ' (selecionada)' : ''}</span>
+                <input ${editavel ? 'id="cad-marckup" type="number" step="0.01"'
+                                  : 'type="text" readonly'}
+                       value="${fmt(linha?.margem_lucro)}" style="${estilo}">
+                <input ${editavel ? 'id="cad-margem" type="number" step="0.01"'
+                                  : 'type="text" readonly'}
+                       value="${fmt(linha?.margem_praticada)}" style="${estilo}">
+              </div>`;
+            }).join('')}`;
+          const daLoja = linhas.find(({ loja }) => atual && loja.id === atual.id);
+          cadastroAtual = daLoja?.linha
+            ? { id: daLoja.linha.id,
+                marckup: daLoja.linha.margem_lucro,
+                margem: daLoja.linha.margem_praticada }
+            : null;
         };
 
         preencherCadastro();
@@ -584,6 +601,21 @@ export async function render(raiz, ctx) {
               await atualizar('produto_vendas_mensais', existente.id, registro);
             } else {
               await criar('produto_vendas_mensais', registro);
+            }
+
+            if (cadastroAtual?.id) {
+              const marckup = Number(corpo.querySelector('#cad-marckup')?.value);
+              const margemCad = Number(corpo.querySelector('#cad-margem')?.value);
+              const mudou = (Number.isFinite(marckup)
+                  && marckup !== Number(cadastroAtual.marckup))
+                || (Number.isFinite(margemCad)
+                  && margemCad !== Number(cadastroAtual.margem));
+              if (mudou) {
+                await atualizar('preco_analises', cadastroAtual.id, {
+                  margem_lucro: marckup,
+                  margem_praticada: margemCad,
+                });
+              }
             }
 
             ui.toast('Registro atualizado.');
