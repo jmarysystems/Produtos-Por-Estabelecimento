@@ -442,24 +442,36 @@ export async function render(raiz, ctx) {
         const preencherCadastro = async () => {
           const alvoCadastro = corpo.querySelector('#cadastro-lojas');
           if (!alvoCadastro) return;
+          const { data: vinculos } = await sb.from('produto_por_estabelecimento')
+            .select('loja_id, preco_online')
+            .eq('produto_id', produtoId);
+          const precoPorLoja = new Map(
+            (vinculos || []).map((v) => [v.loja_id, v.preco_online]));
           const linhas = await Promise.all(lojas.map(async (loja) => ({
             loja,
             linha: await analiseCadastro(loja.id, produtoId).catch(() => null),
+            precoOnline: precoPorLoja.get(loja.id),
           })));
           const fmt = (v) => (v == null ? '—' : Number(v).toFixed(2));
           alvoCadastro.innerHTML = `
-            <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:12px;
+            <div style="display:grid;grid-template-columns:1.2fr 1fr 1fr 1fr;gap:12px;
                         font-weight:600;margin-bottom:6px">
-              <span>Loja</span><span>% Marckup Cadastro</span>
-              <span>% Margem Praticada</span>
+              <span>Loja</span><span>Preço On-Line (R$)</span>
+              <span>% Marckup Cadastro</span><span>% Margem Praticada</span>
             </div>
-            ${linhas.map(({ loja, linha }) => {
-              const editavel = atual && loja.id === atual.id && linha;
+            ${linhas.map(({ loja, linha, precoOnline }) => {
+              const selecionada = atual && loja.id === atual.id;
+              const editavel = selecionada && linha;
               const estilo = editavel ? 'font-weight:600'
                 : 'background:#f1f5f9;font-weight:600';
-              return `<div style="display:grid;grid-template-columns:1fr 1fr 1fr;
+              const estiloPreco = selecionada ? 'font-weight:600'
+                : 'background:#f1f5f9;font-weight:600';
+              return `<div style="display:grid;grid-template-columns:1.2fr 1fr 1fr 1fr;
                           gap:12px;align-items:center;margin-bottom:8px">
-                <span>${ui.esc(loja.nome)}${atual && loja.id === atual.id ? ' (selecionada)' : ''}</span>
+                <span>${ui.esc(loja.nome)}${selecionada ? ' (selecionada)' : ''}</span>
+                <input ${selecionada ? 'id="cad-preco-online" type="number" step="0.01"'
+                                     : 'type="text" readonly'}
+                       value="${fmt(precoOnline)}" style="${estiloPreco}">
                 <input ${editavel ? 'id="cad-marckup" type="number" step="0.01"'
                                   : 'type="text" readonly'}
                        value="${fmt(linha?.margem_lucro)}" style="${estilo}">
@@ -556,7 +568,10 @@ export async function render(raiz, ctx) {
         corpo.querySelector('#cancelar').addEventListener('click', fechar);
         corpo.querySelector('#salvar').addEventListener('click', async () => {
           const estoque = Number(corpo.querySelector('#estoque').value) || 0;
-          const precoOnline = Number(corpo.querySelector('#preco-online').value) || 0;
+          const campoPrecoCadastro = corpo.querySelector('#cad-preco-online');
+          const precoOnline = campoPrecoCadastro
+            ? Number(campoPrecoCadastro.value) || 0
+            : Number(corpo.querySelector('#preco-online').value) || 0;
           const precoOffline = Number(corpo.querySelector('#preco-offline').value) || 0;
           const custoReposicao = Number(corpo.querySelector('#custo-reposicao').value) || 0;
           const custoCompra = Number(corpo.querySelector('#custo-compra').value) || 0;
