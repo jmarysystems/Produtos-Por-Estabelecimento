@@ -1,7 +1,7 @@
 // Dashboard de oportunidades (mesmo modelo do HTML de oportunidades):
 // abas Preço de Venda = 0, Preço de Venda <= Preço de Custo,
-// Top 10 Excessos para Transferir, Top 10 Rupturas para Transferir e
-// Top 10 Rupturas para Comprar. Dados ao vivo do Supabase.
+// Top 20 Excessos para Transferir, Top 20 Rupturas para Transferir e
+// Top 20 Rupturas para Comprar. Dados ao vivo do Supabase.
 // Giro: venda média diária = quantidade set+out+nov/2026 ÷ 91 dias;
 // cobertura = estoque ÷ média; excesso > 45 dias; ruptura < 5 dias;
 // compra até 5 dias; transferência origem >45d → destino <5d limitada ao
@@ -150,6 +150,12 @@ function analisar(ppe, produtos, categorias, vendas) {
   }
   transferencias.sort((a, b) => b.valor - a.valor);
 
+  const origensPorDestino = new Map();
+  for (const t of transferencias) {
+    const k = `${t.destino_id}|${t.sku}`;
+    if (!origensPorDestino.has(k)) origensPorDestino.set(k, []);
+    origensPorDestino.get(k).push(t);
+  }
   const precoZero = [], precoCusto = [], compra = [], rupturaTransf = [];
   let excessoItens = 0, excessoValor = 0, rupturaItens = 0;
   for (const it of itens) {
@@ -164,7 +170,8 @@ function analisar(ppe, produtos, categorias, vendas) {
         const rec = recebido.get(`${it.loja_id}|${it.produto_id}`) || 0;
         if (rec > 0) {
           rupturaTransf.push({ ...it, necessidade: need, recebido: rec,
-            valor_recebido: rec * it.custo });
+            valor_recebido: rec * it.custo,
+            origens: origensPorDestino.get(`${it.loja_id}|${it.sku}`) || [] });
         }
         const falta = need - rec;
         if (falta > 0.001) {
@@ -301,23 +308,27 @@ export async function render(raiz, ctx) {
   const A = analisar(ppe, produtos, categorias, vendas);
   const k = A.kpis;
   let lojaFiltro = '';
+  let categoriaFiltro = '';
   let aba = 'preco-zero';
 
   const ABAS = [
     ['preco-zero', 'Preço de Venda = 0'],
     ['preco-custo', 'Preço de Venda <= Preço de Custo'],
-    ['excesso-transf', 'Top 10 Excessos para Transferir'],
-    ['ruptura-transf', 'Top 10 Rupturas para Transferir'],
-    ['ruptura-compra', 'Top 10 Rupturas para Comprar'],
+    ['excesso-transf', 'Top 20 Excessos para Transferir'],
+    ['ruptura-transf', 'Top 20 Rupturas para Transferir'],
+    ['ruptura-compra', 'Top 20 Rupturas para Comprar'],
   ];
-  const daLoja = (i) => !lojaFiltro || i.loja_id === lojaFiltro;
+  const daLoja = (i) => (!lojaFiltro || i.loja_id === lojaFiltro)
+    && (!categoriaFiltro || i.categoria === categoriaFiltro);
+  const categoriasLista = [...new Set(A.itens.map((i) => i.categoria))].sort();
   const listas = () => ({
     'preco-zero': A.precoZero.filter(daLoja),
     'preco-custo': A.precoCusto.filter(daLoja),
     'excesso-transf': A.transferencias
-      .filter((t) => !lojaFiltro || t.origem_id === lojaFiltro).slice(0, 10),
-    'ruptura-transf': A.rupturaTransf.filter(daLoja).slice(0, 10),
-    'ruptura-compra': A.compra.filter(daLoja).slice(0, 10),
+      .filter((t) => (!lojaFiltro || t.origem_id === lojaFiltro)
+        && (!categoriaFiltro || t.categoria === categoriaFiltro)).slice(0, 20),
+    'ruptura-transf': A.rupturaTransf.filter(daLoja).slice(0, 20),
+    'ruptura-compra': A.compra.filter(daLoja).slice(0, 20),
   });
 
   function conteudoAba(L) {
@@ -368,10 +379,15 @@ export async function render(raiz, ctx) {
     if (aba === 'ruptura-transf') {
       return `<p class="mut">Rupturas de alto giro (cobertura &lt; 5 dias, maior venda média diária primeiro) que podem ser
         resolvidas com transferência de outra loja, sem comprar.</p>` + tabela(
-          [{ t: 'SKU / Descrição' }, { t: 'Loja' }, { t: 'Estoque', r: 1 },
+          [{ t: 'SKU / Descrição' }, { t: 'Origem (excesso)' },
+           { t: 'Destino (ruptura)' }, { t: 'Estoque destino', r: 1 },
            { t: 'Cobertura', r: 1 }, { t: 'Venda média/dia', r: 1 }, { t: 'Necessidade 5 dias', r: 1 },
            { t: 'Recebe via transferência', r: 1 }, { t: 'Valor', r: 1 }],
-          L['ruptura-transf'].map((i) => `<tr>${tdProduto(i)}<td>${ui.esc(i.loja)}</td>
+          L['ruptura-transf'].map((i) => `<tr>${tdProduto(i)}
+            <td>${i.origens.map((o) => `${ui.esc(o.origem)}<br>
+              <span class="mut">estoque ${nu(o.estoque_origem, 3)} · ${cobFmt(o.cob_origem)}
+              · envia ${nu(o.qtd, 3)}</span>`).join('<br>')}</td>
+            <td>${ui.esc(i.loja)}</td>
             <td class="r">${nu(i.estoque, 3)}</td><td class="r">${cobFmt(i.cobertura)}</td>
             <td class="r">${nu(i.media, 3)}</td>
             <td class="r">${nu(i.necessidade, 3)}</td>
@@ -486,6 +502,11 @@ export async function render(raiz, ctx) {
           ${LOJAS.map(([id, nome]) => `<option value="${id}"
             ${id === lojaFiltro ? 'selected' : ''}>${ui.esc(nome)}</option>`).join('')}
         </select></label>
+        <label>Categoria <select id="dash-categoria">
+          <option value="">Todas as categorias</option>
+          ${categoriasLista.map((c) => `<option value="${ui.esc(c)}"
+            ${c === categoriaFiltro ? 'selected' : ''}>${ui.esc(c)}</option>`).join('')}
+        </select></label>
       </div>
       <nav class="abas">
         ${ABAS.map(([id, rotulo]) => `<button type="button"
@@ -503,6 +524,10 @@ export async function render(raiz, ctx) {
     </div>`;
     raiz.querySelector('#dash-loja').addEventListener('change', (e) => {
       lojaFiltro = e.target.value;
+      desenhar();
+    });
+    raiz.querySelector('#dash-categoria').addEventListener('change', (e) => {
+      categoriaFiltro = e.target.value;
       desenhar();
     });
     for (const b of raiz.querySelectorAll('.aba')) {
