@@ -280,6 +280,7 @@ const tdProduto = (i) => `<td><span class="sku">${ui.esc(i.sku)}</span><br>
 export async function render(raiz, ctx) {
   ctx.setTitulo('Dashboard');
   const carregando = (texto) => {
+    if (ctx.ativo && !ctx.ativo()) return;
     raiz.innerHTML = `<div class="carregando">Carregando dados do dashboard… ${texto}</div>`;
   };
   carregando('');
@@ -297,6 +298,7 @@ export async function render(raiz, ctx) {
       (q) => q.eq('ano', 2026).in('mes', [9, 10, 11]),
       (n) => carregando(`vendas set–nov ${nu(n)} registros`), 2);
   } catch (e) {
+    if (ctx.ativo && !ctx.ativo()) return;
     // Sem isto, uma falha de consulta deixava a tela em "Carregando…"
     // para sempre, sem dizer o motivo.
     raiz.innerHTML = `<div class="carregando">Não foi possível carregar os
@@ -306,6 +308,7 @@ export async function render(raiz, ctx) {
       .addEventListener('click', () => render(raiz, ctx));
     return;
   }
+  if (ctx.ativo && !ctx.ativo()) return;
   const A = analisar(ppe, produtos, categorias, vendas);
   const k = A.kpis;
   let lojaFiltro = '';
