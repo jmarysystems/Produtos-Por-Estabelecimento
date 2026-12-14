@@ -33,7 +33,7 @@ async function buscarFragmento(tabela, select, aplicar, faixa, aoCarregar) {
   const linhas = [];
   let ultimoId = null;
   for (;;) {
-    let q = sb.from(tabela).select(select).order('id').limit(1000);
+    let q = sb.from(tabela).select(select).order('id').limit(500);
     if (aplicar) q = aplicar(q);
     if (faixa) {
       q = q.gte('id', faixa[0]);
@@ -46,7 +46,7 @@ async function buscarFragmento(tabela, select, aplicar, faixa, aoCarregar) {
     linhas.push(...data);
     ultimoId = data[data.length - 1].id;
     if (aoCarregar) aoCarregar(data.length);
-    if (data.length < 1000) break;
+    if (data.length < 500) break;
   }
   return linhas;
 }
