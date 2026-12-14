@@ -24,8 +24,10 @@ export async function render(raiz, ctx) {
   const lojas = await listar('arm_lojas', { ordem: 'nome' });
   const colunas = lojas.map((l) => ({ ...l, ...separar(l) }));
 
-  let termo = '';
-  let campo = 'todos';
+  let termoSkuEan = '';
+  let termoDescricao = '';
+  let termoMarca = '';
+  let marcaIds = null;   // null = sem filtro de marca
   let situacao = 'ativo';
   let ordenar = 'sku';          // 'sku' | id da loja
   let carregados = [];
@@ -37,20 +39,17 @@ export async function render(raiz, ctx) {
   raiz.innerHTML = `
     <div class="cartao" style="margin-bottom:16px">
       <div class="grade grade-3" style="max-width:1200px">
-        <label class="campo"><span>Filtrar</span>
-          <input type="search" id="filtro" placeholder="SKU, EAN ou descrição"></label>
+        <label class="campo"><span>SKU/EAN</span>
+          <input type="search" id="filtro-sku-ean" placeholder="SKU ou EAN"></label>
+        <label class="campo"><span>Descrição do Produto</span>
+          <input type="search" id="filtro-descricao" placeholder="Descrição do produto"></label>
+        <label class="campo"><span>Marca</span>
+          <input type="search" id="filtro-marca" placeholder="Marca"></label>
         <label class="campo"><span>Situação</span>
           <select id="situacao">
             <option value="ativo" selected>Ativos</option>
             <option value="inativo">Inativos</option>
             <option value="todos">Todos</option>
-          </select></label>
-        <label class="campo"><span>Consultar por</span>
-          <select id="campo">
-            <option value="todos" selected>Nenhum (todos os campos)</option>
-            <option value="sku">SKU</option>
-            <option value="ean">EAN</option>
-            <option value="descricao">Descrição</option>
           </select></label>
         <label class="campo"><span>Ordenar por</span>
           <select id="ordenar">
@@ -129,9 +128,10 @@ export async function render(raiz, ctx) {
   const campoArquivo = raiz.querySelector('#arquivo');
   let modoImportacao = 'padrao';
   let fornecedor = null;   // { id, nome }
-  const filtro = raiz.querySelector('#filtro');
+  const filtroSkuEan = raiz.querySelector('#filtro-sku-ean');
+  const filtroDescricao = raiz.querySelector('#filtro-descricao');
+  const filtroMarca = raiz.querySelector('#filtro-marca');
   const situacaoSelect = raiz.querySelector('#situacao');
-  const campoSelect = raiz.querySelector('#campo');
   const ordenarSelect = raiz.querySelector('#ordenar');
   const blocoFornecedor = raiz.querySelector('#painel-fornecedor');
   const buscaFornecedor = raiz.querySelector('#busca-fornecedor');
@@ -142,17 +142,16 @@ export async function render(raiz, ctx) {
   function aplicarProdutoFiltros(q, prefixo = '') {
     const p = prefixo ? `${prefixo}.` : '';
     if (situacao !== 'todos') q = q.eq(`${p}ativo`, situacao === 'ativo');
-    if (termo) {
-      if (campo === 'sku') q = q.eq(`${p}sku`, termo);
-      else if (campo === 'ean') q = q.eq(`${p}ean`, termo);
-      else if (campo === 'descricao') q = q.ilike(`${p}descricao`, `%${termo}%`);
-      else if (prefixo) {
-        q = q.or(`sku.ilike.%${termo}%,ean.ilike.%${termo}%,descricao.ilike.%${termo}%`,
+    if (termoSkuEan) {
+      if (prefixo) {
+        q = q.or(`sku.ilike.%${termoSkuEan}%,ean.ilike.%${termoSkuEan}%`,
           { foreignTable: prefixo });
       } else {
-        q = q.or(`sku.ilike.%${termo}%,ean.ilike.%${termo}%,descricao.ilike.%${termo}%`);
+        q = q.or(`sku.ilike.%${termoSkuEan}%,ean.ilike.%${termoSkuEan}%`);
       }
     }
+    if (termoDescricao) q = q.ilike(`${p}descricao`, `%${termoDescricao}%`);
+    if (marcaIds) q = q.in(`${p}marca_id`, marcaIds.length ? marcaIds : ['00000000-0000-0000-0000-000000000000']);
     return q;
   }
 
@@ -1087,7 +1086,7 @@ export async function render(raiz, ctx) {
     <div>
       <h1>Relatório Executivo de Posição de Estoque</h1>
       <div class="sub">Análise Comparativa por Estabelecimento${
-        termo ? ` • Filtro: “${termo}”` : ''} (${linhas.length} SKUs)</div>
+        [termoSkuEan, termoDescricao, termoMarca].filter(Boolean).length ? ` • Filtro: “${[termoSkuEan, termoDescricao, termoMarca].filter(Boolean).join(' / ')}”` : ''} (${linhas.length} SKUs)</div>
     </div>
     <div class="direita">
       Emissão: <strong>${new Date().toLocaleDateString('pt-BR')}</strong><br>
@@ -1438,10 +1437,28 @@ export async function render(raiz, ctx) {
   botaoImprimir.addEventListener('click', imprimir);
 
   let temporizador = null;
-  filtro.addEventListener('input', () => {
+  filtroSkuEan.addEventListener('input', () => {
     clearTimeout(temporizador);
     temporizador = setTimeout(() => {
-      termo = limparTermo(filtro.value);
+      termoSkuEan = limparTermo(filtroSkuEan.value);
+      carregar(true);
+    }, 350);
+  });
+  filtroDescricao.addEventListener('input', () => {
+    clearTimeout(temporizador);
+    temporizador = setTimeout(() => {
+      termoDescricao = limparTermo(filtroDescricao.value);
+      carregar(true);
+    }, 350);
+  });
+  filtroMarca.addEventListener('input', () => {
+    clearTimeout(temporizador);
+    temporizador = setTimeout(async () => {
+      termoMarca = limparTermo(filtroMarca.value);
+      if (!termoMarca) { marcaIds = null; carregar(true); return; }
+      const { data } = await sb.from('arm_marcas').select('id')
+        .ilike('descricao', `%${termoMarca}%`).limit(500);
+      marcaIds = (data || []).map((m) => m.id);
       carregar(true);
     }, 350);
   });
@@ -1449,11 +1466,6 @@ export async function render(raiz, ctx) {
   situacaoSelect.addEventListener('change', () => {
     situacao = situacaoSelect.value;
     carregar(true);
-  });
-
-  campoSelect.addEventListener('change', () => {
-    campo = campoSelect.value;
-    if (termo) carregar(true);
   });
 
   ordenarSelect.addEventListener('change', () => {
