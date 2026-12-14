@@ -5,7 +5,7 @@ import * as ui from './ui.js?v=20261205g';
 import * as estoque from './views/estoque.js?v=20261213d';
 import * as tela from './views/tela.js?v=20261213d';
 import * as relatorios from './views/relatorios.js?v=20261210b';
-import * as dashboard from './views/dashboard.js?v=20261213m';
+import * as dashboard from './views/dashboard.js?v=20261214a';
 
 const app = document.getElementById('app');
 let perfil = null;
@@ -94,7 +94,9 @@ function iniciarApp() {
   navegar();
 }
 
+let geracaoNavegacao = 0;
 async function navegar() {
+  const minhaGeracao = ++geracaoNavegacao;
   const raiz = document.getElementById('view');
   if (!raiz) return;
 
@@ -108,6 +110,7 @@ async function navegar() {
     },
     irPara: (hash) => { location.hash = hash; },
     recarregar: () => navegar(),
+    ativo: () => minhaGeracao === geracaoNavegacao,
     setTitulo: (texto) => {
       document.getElementById('titulo').textContent = texto;
       document.title = `${texto} · ${SISTEMA}`;
@@ -127,6 +130,7 @@ async function navegar() {
     if (rota === 'relatorios') return await relatorios.render(raiz, ctx);
     return await tela.render(raiz, ctx);
   } catch (erro) {
+    if (minhaGeracao !== geracaoNavegacao) return;
     raiz.innerHTML = `<div class="cartao"><h2>Não foi possível carregar</h2>
       <p class="sub">${ui.esc(erro.message)}</p></div>`;
   }
