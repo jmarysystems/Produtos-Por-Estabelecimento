@@ -277,26 +277,47 @@ function tabela(cabecalhos, linhas) {
 const tdProduto = (i) => `<td><span class="sku">${ui.esc(i.sku)}</span><br>
   ${ui.esc(i.descricao)}<br><span class="mut">${ui.esc(i.categoria)}</span></td>`;
 
+// Carga em segundo plano: comeca uma vez, continua mesmo se o usuario
+// trocar de menu, e o resultado fica guardado para voltar ao Dashboard
+// sem carregar de novo.
+let cargaDashboard = null;
+let progressoDashboard = '';
+const ouvintesProgresso = new Set();
+function avisarProgresso(texto) {
+  progressoDashboard = texto;
+  for (const fn of ouvintesProgresso) fn(texto);
+}
+export function preCarregar() {
+  if (cargaDashboard) return cargaDashboard;
+  cargaDashboard = (async () => {
+    const ppe = await buscarTudo('produto_por_estabelecimento',
+      'id,loja_id,produto_id,estoque,preco_online,custo_reposicao,custo_ultima_compra',
+      null, (n) => avisarProgresso(`estoque ${nu(n)} registros`), 2);
+    const produtos = await buscarTudo('produtos', 'id,sku,descricao,categoria_id',
+      (q) => q.eq('ativo', true),
+      (n) => avisarProgresso(`produtos ${nu(n)} registros`), 2);
+    const categorias = await buscarTudo('arm_categorias', 'id,descricao', null, null, 1);
+    const vendas = await buscarTudo('produto_vendas_mensais',
+      'id,loja_id,produto_id,quantidade',
+      (q) => q.eq('ano', 2026).in('mes', [9, 10, 11]),
+      (n) => avisarProgresso(`vendas set–nov ${nu(n)} registros`), 2);
+    return { ppe, produtos, categorias, vendas };
+  })();
+  cargaDashboard.catch(() => { cargaDashboard = null; });
+  return cargaDashboard;
+}
+
 export async function render(raiz, ctx) {
   ctx.setTitulo('Dashboard');
   const carregando = (texto) => {
     if (ctx.ativo && !ctx.ativo()) return;
     raiz.innerHTML = `<div class="carregando">Carregando dados do dashboard… ${texto}</div>`;
   };
-  carregando('');
+  carregando(progressoDashboard);
+  ouvintesProgresso.add(carregando);
   let ppe, produtos, categorias, vendas;
   try {
-    ppe = await buscarTudo('produto_por_estabelecimento',
-      'id,loja_id,produto_id,estoque,preco_online,custo_reposicao,custo_ultima_compra',
-      null, (n) => carregando(`estoque ${nu(n)} registros`), 2);
-    produtos = await buscarTudo('produtos', 'id,sku,descricao,categoria_id',
-      (q) => q.eq('ativo', true),
-      (n) => carregando(`produtos ${nu(n)} registros`), 2);
-    categorias = await buscarTudo('arm_categorias', 'id,descricao', null, null, 1);
-    vendas = await buscarTudo('produto_vendas_mensais',
-      'id,loja_id,produto_id,quantidade',
-      (q) => q.eq('ano', 2026).in('mes', [9, 10, 11]),
-      (n) => carregando(`vendas set–nov ${nu(n)} registros`), 2);
+    ({ ppe, produtos, categorias, vendas } = await preCarregar());
   } catch (e) {
     if (ctx.ativo && !ctx.ativo()) return;
     // Sem isto, uma falha de consulta deixava a tela em "Carregando…"
@@ -307,6 +328,8 @@ export async function render(raiz, ctx) {
     raiz.querySelector('#dash-tentar')
       .addEventListener('click', () => render(raiz, ctx));
     return;
+  } finally {
+    ouvintesProgresso.delete(carregando);
   }
   if (ctx.ativo && !ctx.ativo()) return;
   const A = analisar(ppe, produtos, categorias, vendas);
