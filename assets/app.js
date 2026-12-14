@@ -2,7 +2,7 @@
 import { sb, sair, sessao, meuPerfil, entrar, minhasPermissoes } from './api.js?v=20261205g';
 import { SISTEMA } from './config.js?v=20261205g';
 import * as ui from './ui.js?v=20261205g';
-import * as estoque from './views/estoque.js?v=20261214c';
+import * as estoque from './views/estoque.js?v=20261214d';
 import * as tela from './views/tela.js?v=20261213d';
 import * as relatorios from './views/relatorios.js?v=20261210b';
 import * as dashboard from './views/dashboard.js?v=20261214b';
