@@ -285,16 +285,17 @@ export async function render(raiz, ctx) {
   carregando('');
   let ppe, produtos, categorias, vendas;
   try {
-    [ppe, produtos, categorias, vendas] = await Promise.all([
-      buscarTudo('produto_por_estabelecimento',
-        'id,loja_id,produto_id,estoque,preco_online,custo_reposicao,custo_ultima_compra',
-        null, (n) => carregando(`estoque ${nu(n)} registros`)),
-      buscarTudo('produtos', 'id,sku,descricao,categoria_id',
-        (q) => q.eq('ativo', true)),
-      buscarTudo('arm_categorias', 'id,descricao', null, null, 1),
-      buscarTudo('produto_vendas_mensais', 'id,loja_id,produto_id,quantidade',
-        (q) => q.eq('ano', 2026).in('mes', [9, 10, 11])),
-    ]);
+    ppe = await buscarTudo('produto_por_estabelecimento',
+      'id,loja_id,produto_id,estoque,preco_online,custo_reposicao,custo_ultima_compra',
+      null, (n) => carregando(`estoque ${nu(n)} registros`), 2);
+    produtos = await buscarTudo('produtos', 'id,sku,descricao,categoria_id',
+      (q) => q.eq('ativo', true),
+      (n) => carregando(`produtos ${nu(n)} registros`), 2);
+    categorias = await buscarTudo('arm_categorias', 'id,descricao', null, null, 1);
+    vendas = await buscarTudo('produto_vendas_mensais',
+      'id,loja_id,produto_id,quantidade',
+      (q) => q.eq('ano', 2026).in('mes', [9, 10, 11]),
+      (n) => carregando(`vendas set–nov ${nu(n)} registros`), 2);
   } catch (e) {
     // Sem isto, uma falha de consulta deixava a tela em "Carregando…"
     // para sempre, sem dizer o motivo.
