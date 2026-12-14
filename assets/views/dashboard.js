@@ -92,7 +92,7 @@ function analisar(ppe, produtos, categorias, vendas) {
     if (!p) continue;
     const desc = (p.descricao || '').trim();
     const categoria = cat.get(p.categoria_id) || 'SEM CATEGORIA';
-    const custo = num(r.custo_reposicao) || num(r.custo_ultima_compra);
+    const custo = num(r.custo_ultima_entrada) || num(r.custo_reposicao) || num(r.custo_ultima_compra);
     const preco = num(r.preco_online);
     const estoque = num(r.estoque);
     const media = (vendaQtd.get(`${r.loja_id}|${r.produto_id}`) || 0) / DIAS;
@@ -291,7 +291,7 @@ export function preCarregar() {
   if (cargaDashboard) return cargaDashboard;
   cargaDashboard = (async () => {
     const ppe = await buscarTudo('produto_por_estabelecimento',
-      'id,loja_id,produto_id,estoque,preco_online,custo_reposicao,custo_ultima_compra',
+      'id,loja_id,produto_id,estoque,preco_online,custo_reposicao,custo_ultima_compra,custo_ultima_entrada',
       null, (n) => avisarProgresso(`estoque ${nu(n)} registros`), 2);
     const produtos = await buscarTudo('produtos', 'id,sku,descricao,categoria_id',
       (q) => q.eq('ativo', true),
