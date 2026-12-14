@@ -26,24 +26,55 @@ const nu = (v, d = 0) => (v == null ? '—' : num(v).toLocaleString('pt-BR',
   { minimumFractionDigits: d, maximumFractionDigits: d }));
 const cobFmt = (c) => (c == null ? 'sem giro' : c > 999 ? '>999 d' : `${nu(c)} d`);
 
-async function buscarTudo(tabela, select, aplicar, progresso) {
-  // Paginação por chave (id > último): sem count exact e sem offset profundo,
-  // que estouram o statement_timeout do usuário autenticado.
+async function buscarFragmento(tabela, select, aplicar, faixa, aoCarregar) {
+  // Paginação por chave (id > último) dentro de uma faixa de ids: sem count
+  // exact e sem offset profundo, que estouram o statement_timeout do
+  // usuário autenticado.
   const linhas = [];
   let ultimoId = null;
   for (;;) {
     let q = sb.from(tabela).select(select).order('id').limit(1000);
     if (aplicar) q = aplicar(q);
+    if (faixa) {
+      q = q.gte('id', faixa[0]);
+      if (faixa[1]) q = q.lt('id', faixa[1]);
+    }
     if (ultimoId) q = q.gt('id', ultimoId);
     const { data, error } = await q;
     if (error) throw new Error(error.message);
     if (!data || !data.length) break;
     linhas.push(...data);
     ultimoId = data[data.length - 1].id;
-    if (progresso) progresso(linhas.length);
+    if (aoCarregar) aoCarregar(data.length);
     if (data.length < 1000) break;
   }
   return linhas;
+}
+
+async function buscarTudo(tabela, select, aplicar, progresso, fragmentos = 4) {
+  // O dashboard lê ~191 mil registros (estoque 77.774 + produtos ativos
+  // 28.179 + vendas set–nov 85.234, posição 13/12/2026). Em uma cadeia
+  // única seriam 86 páginas sequenciais só de vendas. Dividindo cada
+  // tabela em 4 faixas de id buscadas em paralelo, a cadeia mais longa
+  // cai para ~22 páginas, sem offset profundo.
+  let carregadas = 0;
+  const aoCarregar = progresso
+    ? (n) => { carregadas += n; progresso(carregadas); }
+    : null;
+  if (fragmentos <= 1) {
+    return buscarFragmento(tabela, select, aplicar, null, aoCarregar);
+  }
+  const passo = 16 / fragmentos;
+  const faixas = Array.from({ length: fragmentos }, (_, i) => {
+    const lo = `${(i * passo).toString(16)}0000000-0000-0000-0000-000000000000`;
+    const hi = i === fragmentos - 1
+      ? null
+      : `${((i + 1) * passo).toString(16)}0000000-0000-0000-0000-000000000000`;
+    return [lo, hi];
+  });
+  const partes = await Promise.all(faixas.map((faixa) =>
+    buscarFragmento(tabela, select, aplicar, faixa, aoCarregar)));
+  return partes.flat();
 }
 
 function analisar(ppe, produtos, categorias, vendas) {
@@ -245,16 +276,28 @@ export async function render(raiz, ctx) {
     raiz.innerHTML = `<div class="carregando">Carregando dados do dashboard… ${texto}</div>`;
   };
   carregando('');
-  const [ppe, produtos, categorias, vendas] = await Promise.all([
-    buscarTudo('produto_por_estabelecimento',
-      'id,loja_id,produto_id,estoque,preco_online,custo_reposicao,custo_ultima_compra',
-      null, (n) => carregando(`estoque ${nu(n)} registros`)),
-    buscarTudo('produtos', 'id,sku,descricao,categoria_id',
-      (q) => q.eq('ativo', true)),
-    buscarTudo('arm_categorias', 'id,descricao'),
-    buscarTudo('produto_vendas_mensais', 'id,loja_id,produto_id,quantidade',
-      (q) => q.eq('ano', 2026).in('mes', [9, 10, 11])),
-  ]);
+  let ppe, produtos, categorias, vendas;
+  try {
+    [ppe, produtos, categorias, vendas] = await Promise.all([
+      buscarTudo('produto_por_estabelecimento',
+        'id,loja_id,produto_id,estoque,preco_online,custo_reposicao,custo_ultima_compra',
+        null, (n) => carregando(`estoque ${nu(n)} registros`)),
+      buscarTudo('produtos', 'id,sku,descricao,categoria_id',
+        (q) => q.eq('ativo', true)),
+      buscarTudo('arm_categorias', 'id,descricao', null, null, 1),
+      buscarTudo('produto_vendas_mensais', 'id,loja_id,produto_id,quantidade',
+        (q) => q.eq('ano', 2026).in('mes', [9, 10, 11])),
+    ]);
+  } catch (e) {
+    // Sem isto, uma falha de consulta deixava a tela em "Carregando…"
+    // para sempre, sem dizer o motivo.
+    raiz.innerHTML = `<div class="carregando">Não foi possível carregar os
+      dados do dashboard: ${ui.esc(e.message || e)}<br><br>
+      <button type="button" id="dash-tentar">Tentar novamente</button></div>`;
+    raiz.querySelector('#dash-tentar')
+      .addEventListener('click', () => render(raiz, ctx));
+    return;
+  }
   const A = analisar(ppe, produtos, categorias, vendas);
   const k = A.kpis;
   let lojaFiltro = '';
