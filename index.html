@@ -27,12 +27,12 @@
       });
       setTimeout(function () {
         var app = document.getElementById('app');
-        if (app && app.querySelector('.carregando')) {
+        if (app && app.querySelector(':scope > .carregando')) { // só o carregando inicial; o do Dashboard fica dentro do layout
           mostrar('A aplicação não iniciou', 'Os módulos não carregaram. Recarregue com Ctrl+Shift+R.');
         }
       }, 60000);
     })();
   </script>
-  <script type="module" src="assets/app.js?v=20261213j"></script>
+  <script type="module" src="assets/app.js?v=20261213k"></script>
 </body>
 </html>
