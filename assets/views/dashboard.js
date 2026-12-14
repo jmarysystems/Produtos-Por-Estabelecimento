@@ -153,8 +153,8 @@ function analisar(ppe, produtos, categorias, vendas) {
   }
   precoZero.sort((a, b) => b.valor_estoque - a.valor_estoque);
   precoCusto.sort((a, b) => a.margem - b.margem);
-  compra.sort((a, b) => b.valor_compra - a.valor_compra);
-  rupturaTransf.sort((a, b) => b.valor_recebido - a.valor_recebido);
+  compra.sort((a, b) => b.media - a.media); // alto giro
+  rupturaTransf.sort((a, b) => b.media - a.media); // alto giro
 
   const porLoja = LOJAS.map(([id, nome]) => {
     const daLojaItens = itens.filter((i) => i.loja_id === id);
@@ -308,7 +308,7 @@ export async function render(raiz, ctx) {
           ? `<p class="mut">Mostrando os 200 piores de ${nu(lista.length)} itens.</p>` : '');
     }
     if (aba === 'excesso-transf') {
-      return `<p class="mut">Maiores excessos (cobertura &gt; 45 dias) que podem
+      return `<p class="mut">Excessos de maiores valores (cobertura &gt; 45 dias) que podem
         sair da loja de origem para cobrir ruptura em outra loja.</p>` + tabela(
           [{ t: 'SKU / Descrição' }, { t: 'Origem (excesso)' },
            { t: 'Destino (ruptura)' }, { t: 'Qtd transferir', r: 1 },
@@ -322,18 +322,19 @@ export async function render(raiz, ctx) {
             <td class="r">${brl(t.valor)}</td></tr>`));
     }
     if (aba === 'ruptura-transf') {
-      return `<p class="mut">Maiores rupturas (cobertura &lt; 5 dias) que podem ser
+      return `<p class="mut">Rupturas de alto giro (cobertura &lt; 5 dias, maior venda média diária primeiro) que podem ser
         resolvidas com transferência de outra loja, sem comprar.</p>` + tabela(
           [{ t: 'SKU / Descrição' }, { t: 'Loja' }, { t: 'Estoque', r: 1 },
-           { t: 'Cobertura', r: 1 }, { t: 'Necessidade 5 dias', r: 1 },
+           { t: 'Cobertura', r: 1 }, { t: 'Venda média/dia', r: 1 }, { t: 'Necessidade 5 dias', r: 1 },
            { t: 'Recebe via transferência', r: 1 }, { t: 'Valor', r: 1 }],
           L['ruptura-transf'].map((i) => `<tr>${tdProduto(i)}<td>${ui.esc(i.loja)}</td>
             <td class="r">${nu(i.estoque, 3)}</td><td class="r">${cobFmt(i.cobertura)}</td>
+            <td class="r">${nu(i.media, 3)}</td>
             <td class="r">${nu(i.necessidade, 3)}</td>
             <td class="r pos">${nu(i.recebido, 3)}</td>
             <td class="r">${brl(i.valor_recebido)}</td></tr>`));
     }
-    return `<p class="mut">Maiores rupturas (cobertura &lt; 5 dias) sem transferência
+    return `<p class="mut">Rupturas de alto giro (cobertura &lt; 5 dias, maior venda média diária primeiro) sem transferência
       suficiente: compra sugerida até 5 dias de cobertura.</p>` + tabela(
         [{ t: 'SKU / Descrição' }, { t: 'Loja' }, { t: 'Estoque', r: 1 },
          { t: 'Cobertura', r: 1 }, { t: 'Venda média/dia', r: 1 },
