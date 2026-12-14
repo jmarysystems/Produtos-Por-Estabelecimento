@@ -5,6 +5,7 @@ import * as ui from './ui.js?v=20261205g';
 import * as estoque from './views/estoque.js?v=20261213d';
 import * as tela from './views/tela.js?v=20261213d';
 import * as relatorios from './views/relatorios.js?v=20261210b';
+import * as dashboard from './views/dashboard.js?v=20261213e';
 
 const app = document.getElementById('app');
 let perfil = null;
@@ -58,6 +59,8 @@ function iniciarApp() {
       <aside class="sidebar">
         <div class="marca"><span class="marca-icone">▣</span>${ui.esc(SISTEMA)}</div>
         <nav>
+          <a class="nav-item" data-rota="dashboard" href="#/dashboard">
+            <span class="icone">▥</span>Dashboard</a>
           <a class="nav-item" data-rota="inicio" href="#/inicio">
             <span class="icone">☰</span>Produtos por Estabelecimento</a>
           <a class="nav-item" data-rota="estoque" href="#/estoque">
@@ -113,12 +116,13 @@ async function navegar() {
 
   raiz.innerHTML = '<div class="carregando">Carregando…</div>';
 
-  const rota = (location.hash || '#/inicio').replace(/^#\/?/, '').split('/')[0] || 'inicio';
+  const rota = (location.hash || '#/dashboard').replace(/^#\/?/, '').split('/')[0] || 'dashboard';
   for (const link of document.querySelectorAll('.nav-item')) {
     link.classList.toggle('ativo', link.dataset.rota === rota);
   }
 
   try {
+    if (rota === 'dashboard') return await dashboard.render(raiz, ctx);
     if (rota === 'estoque') return await estoque.render(raiz, ctx);
     if (rota === 'relatorios') return await relatorios.render(raiz, ctx);
     return await tela.render(raiz, ctx);
