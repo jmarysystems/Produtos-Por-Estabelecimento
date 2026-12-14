@@ -73,7 +73,23 @@ export async function render(raiz, ctx) {
       <div id="resultado-fornecedor" style="margin-top:10px;max-height:260px;overflow:auto"></div>
     </div>
 
-    <div class="cartao">
+    <div class="abas" style="display:flex;gap:8px;margin-bottom:12px;flex-wrap:wrap">
+      ${[['basicos','Dados Básicos'],['resumo','Resumo'],['cadastro','Cadastro'],['historico','Histórico de Custo']]
+        .map(([id,rotulo],i)=>`<button type="button" class="botao-pequeno aba-estoque" data-aba="${id}" style="${i===0?'background:#2563eb;color:#fff;font-weight:600':''}">${rotulo}</button>`).join('')}
+    </div>
+    <div class="cartao" id="painel-resumo" hidden>
+      <div class="cartao-topo"><h2>Resumo</h2></div>
+      <div id="resumo-info" class="sub">Clique em um produto na aba Dados Básicos para ver o resumo.</div>
+    </div>
+    <div class="cartao" id="painel-cadastro" hidden>
+      <div class="cartao-topo"><h2>Cadastro</h2><span class="sub" id="cadastro-resumo"></span></div>
+      <div id="cadastro-conteudo" class="sub">Clique em um produto na aba Dados Básicos para ver o cadastro.</div>
+    </div>
+    <div class="cartao" id="painel-historico" hidden>
+      <div class="cartao-topo"><h2>Histórico de Custo</h2><span class="sub" id="historico-resumo"></span></div>
+      <div id="historico-conteudo" class="sub">Clique em um produto na aba Dados Básicos para ver o histórico de custo.</div>
+    </div>
+    <div class="cartao" id="painel-basicos">
       <div class="cartao-topo">
         <h2>Estoque por estabelecimento</h2>
         <div class="linha-acoes">
@@ -278,7 +294,7 @@ export async function render(raiz, ctx) {
           </tr>
         </thead>
         <tbody>
-          ${carregados.map((p) => `<tr>
+          ${carregados.map((p) => `<tr data-produto="${ui.esc(p.id)}" style="cursor:pointer">
             <td class="mono">${ui.esc(p.sku || '—')}</td>
             <td class="mono">${ui.esc(p.ean || '—')}</td>
             <td>${ui.esc(p.descricao || '')}</td>
@@ -309,6 +325,16 @@ export async function render(raiz, ctx) {
   }
 
   function ligar() {
+    for (const tr of alvo.querySelectorAll('tr[data-produto]')) {
+      tr.addEventListener('click', (ev) => {
+        if (ev.target.closest('[data-estoque]')) return;
+        const produtoSel = carregados.find((p) => p.id === tr.dataset.produto);
+        if (!produtoSel) return;
+        for (const o of alvo.querySelectorAll('tr[data-produto]')) o.style.background = '';
+        tr.style.background = '#e8f0fe';
+        selecionarProduto(produtoSel);
+      });
+    }
     for (const b of alvo.querySelectorAll('[data-estoque]')) {
       b.addEventListener('click', () => {
         const id = b.dataset.estoque;
@@ -352,6 +378,448 @@ export async function render(raiz, ctx) {
       });
     }
   }
+
+
+  // ------------------------------------------- abas Resumo/Cadastro/Histórico
+  for (const b of raiz.querySelectorAll('.aba-estoque')) {
+    b.addEventListener('click', () => {
+      for (const o of raiz.querySelectorAll('.aba-estoque')) {
+        const ativa = o === b;
+        o.style.background = ativa ? '#2563eb' : '';
+        o.style.color = ativa ? '#fff' : '';
+        o.style.fontWeight = ativa ? '600' : '';
+      }
+      for (const id of ['basicos', 'resumo', 'cadastro', 'historico']) {
+        raiz.querySelector(`#painel-${id}`).hidden = id !== b.dataset.aba;
+      }
+    });
+  }
+  function selecionarProduto(produtoSel) {
+    mostrarResumo(produtoSel);
+    mostrarCadastro(produtoSel);
+    mostrarHistorico(produtoSel);
+  }
+
+  // ------------------------------------------- aba Histórico de Custos
+  const historicoConteudo = raiz.querySelector('#historico-conteudo');
+  const historicoResumo = raiz.querySelector('#historico-resumo');
+  const nomeLoja = new Map(lojas.map((l) => [l.id, l.nome]));
+  let historicoSku = '';
+  let historicoProduto = null;
+  let historicoLinhas = [];
+  let historicoTemMais = false;
+
+  function desenharHistorico() {
+    historicoResumo.textContent =
+      `${ui.num(historicoLinhas.length, 0)} entrada(s) carregada(s)${historicoTemMais ? ' — há mais' : ''}`;
+    const ean = historicoProduto?.ean || '—';
+    const unidade = (historicoProduto?.unidade || '—').toUpperCase();
+    historicoConteudo.classList.remove('sub');
+    historicoConteudo.innerHTML = `
+      <div class="tabela-rolagem"><table class="tabela">
+        <thead><tr>
+          <th>SKU</th><th>EAN</th><th>Descrição</th><th>Un.</th><th>Loja</th>
+          <th class="num">Valor Custo</th><th>Data Entrada</th><th>Nº NF</th>
+          <th>Série NF</th><th>Cód. Fornec.</th><th>Descrição Fornecedor</th>
+          <th>Embal. Entrada</th><th class="num">Qtd NF Entrada</th>
+        </tr></thead>
+        <tbody>
+          ${historicoLinhas.map((l) => `<tr>
+            <td>${ui.esc(l.sku)}</td>
+            <td>${ui.esc(ean)}</td>
+            <td>${ui.esc(l.descricao || '—')}</td>
+            <td>${ui.esc(unidade)}</td>
+            <td>${ui.esc((nomeLoja.get(l.loja_id) || l.loja || '').replace(/^LOJA\s*/i, '') || '—')}</td>
+            <td class="num">${ui.num(l.custo_atual, 2)}</td>
+            <td>${ui.dataBR(l.data)}</td>
+            <td>${ui.esc(l.numero_nf || '—')}</td>
+            <td>${ui.esc(l.serie_nf || '—')}</td>
+            <td>${ui.esc(l.cod_fornecedor || '—')}</td>
+            <td>${ui.esc(l.fornecedor || '—')}</td>
+            <td>${ui.esc(l.embal_entrada || '—')}</td>
+            <td class="num">${l.qtd_nf_entrada == null ? '—' : ui.num(l.qtd_nf_entrada, 3)}</td>
+          </tr>`).join('')}
+        </tbody>
+      </table></div>
+      ${historicoTemMais ? `<div style="margin-top:12px">
+        <button type="button" class="botao-pequeno" id="historico-mais">
+          Carregar mais (${ui.num(historicoLinhas.length, 0)} carregadas)</button></div>` : ''}`;
+    historicoConteudo.querySelector('#historico-mais')
+      ?.addEventListener('click', () => carregarHistorico(false));
+  }
+
+  async function carregarHistorico(reiniciar) {
+    if (reiniciar) historicoLinhas = [];
+    const TAMANHO = 100;
+    const { data, error } = await sb.from('preco_analises')
+      .select('id, data, loja, loja_id, sku, descricao, custo_atual, numero_nf, '
+        + 'serie_nf, cod_fornecedor, fornecedor, embal_entrada, qtd_nf_entrada')
+      .eq('sku', historicoSku)
+      .order('data', { ascending: false })
+      .order('id', { ascending: false })
+      .range(historicoLinhas.length, historicoLinhas.length + TAMANHO);
+    if (error) throw error;
+    historicoTemMais = (data || []).length > TAMANHO;
+    historicoLinhas = historicoLinhas.concat((data || []).slice(0, TAMANHO));
+    desenharHistorico();
+  }
+
+  // ------------------------------------------- aba Cadastro
+  // Mesmos dados da aba Cadastro de Produtos por Estabelecimento: uma linha
+  // por loja (Loja | Preço de Custo = custo_atual mais recente | Preço On-Line
+  // | % Marckup Cadastro | % Margem Praticada),
+  // valores da análise mais recente do produto em cada loja; só a loja da
+  // linha clicada fica editável.
+
+  async function mostrarHistorico(produtoSel) {
+    const sku = produtoSel.sku;
+    const produtoId = produtoSel.id;
+    const descricao = produtoSel.descricao || '';
+    if (!sku) return;
+
+    historicoSku = sku;
+    historicoProduto = null;
+    historicoResumo.textContent = '';
+    historicoConteudo.classList.add('sub');
+    historicoConteudo.innerHTML =
+      `Consultando histórico de custo de <b>${ui.esc(sku)} — ${ui.esc(descricao)}</b>…`;
+
+    try {
+      let q = sb.from('produtos').select('id, sku, descricao, ean, unidade');
+      q = produtoId ? q.eq('id', produtoId) : q.eq('sku', sku);
+      const { data: produto } = await q.maybeSingle();
+      historicoProduto = produto;
+
+      await carregarHistorico(true);
+      if (!historicoLinhas.length) {
+        historicoConteudo.classList.add('sub');
+        historicoConteudo.innerHTML =
+          `<b>${ui.esc(sku)} — ${ui.esc(descricao)}</b><br>Nenhuma entrada encontrada.`;
+        historicoResumo.textContent = '0 entrada(s)';
+      }
+    } catch (erro) {
+      historicoConteudo.innerHTML =
+        `<span style="color:#b3261e">${ui.esc(erro.message)}</span>`;
+    }
+  }
+  const cadastroConteudo = raiz.querySelector('#cadastro-conteudo');
+  const cadastroResumo = raiz.querySelector('#cadastro-resumo');
+  async function mostrarCadastro(produtoSel) {
+    const sku = produtoSel.sku;
+    const produtoId = produtoSel.id;
+    const lojaClicada = '';
+    const descricao = produtoSel.descricao || '';
+    if (!sku) return;
+
+    cadastroResumo.textContent = `${sku} — ${descricao}`;
+    cadastroConteudo.classList.add('sub');
+    cadastroConteudo.innerHTML =
+      `Consultando cadastro de <b>${ui.esc(sku)} — ${ui.esc(descricao)}</b>…`;
+
+    try {
+      let pid = produtoId;
+      if (!pid) {
+        const { data: produto } = await sb.from('produtos')
+          .select('id').eq('sku', sku).maybeSingle();
+        pid = produto?.id;
+      }
+      const { data: vinculos } = pid
+        ? await sb.from('produto_por_estabelecimento')
+          .select('id, loja_id, preco_online, estoque').eq('produto_id', pid)
+        : { data: [] };
+      const vinculoPorLoja = new Map((vinculos || []).map((v) => [v.loja_id, v]));
+
+      const linhasCadastro = await Promise.all(lojas.map(async (loja) => {
+        const { data } = await sb.from('preco_analises')
+          .select('id, custo_atual, margem_lucro, margem_praticada, data, criado_em')
+          .eq('loja_id', loja.id)
+          .eq('sku', sku)
+          .order('data', { ascending: false })
+          .order('criado_em', { ascending: false })
+          .limit(1)
+          .maybeSingle();
+        return { loja, linha: data || null, vinculo: vinculoPorLoja.get(loja.id) };
+      }));
+
+      const fmt = (v) => (v == null ? '—' : Number(v).toFixed(2).replace('.', ','));
+      cadastroConteudo.classList.remove('sub');
+      cadastroConteudo.innerHTML = `
+        <div style="display:grid;grid-template-columns:1.2fr 1fr 1fr 1fr 1fr 1fr;gap:12px;
+                    font-weight:600;margin-bottom:6px">
+          <span>Loja</span><span>Estoque</span><span>Preço de Custo (R$)</span>
+          <span>Preço On-Line (R$)</span>
+          <span>% Marckup Cadastro</span><span>% Margem Praticada</span>
+        </div>
+        ${linhasCadastro.map(({ loja, linha, vinculo }) => {
+          const selecionada = loja.id === lojaClicada;
+          const estilo = 'background:#f1f5f9;font-weight:600';
+          const estiloPreco = estilo;
+          return `<div style="display:grid;grid-template-columns:1.2fr 1fr 1fr 1fr 1fr 1fr;
+                      gap:12px;align-items:center;margin-bottom:8px">
+            <span>${ui.esc(loja.nome)}${selecionada ? ' (selecionada)' : ''}</span>
+            <input type="text" readonly
+                   value="${vinculo?.estoque == null ? '—' : Number(vinculo.estoque).toLocaleString('pt-BR', { minimumFractionDigits: 3, maximumFractionDigits: 3 })}" style="${estilo}">
+            <input type="text" readonly
+                   value="${fmt(linha?.custo_atual)}" style="${estilo}">
+            <input type="text" readonly
+                   value="${fmt(vinculo?.preco_online)}" style="${estiloPreco}">
+            <input type="text" readonly
+                   value="${fmt(linha?.margem_lucro)}" style="${estilo}">
+            <input type="text" readonly
+                   value="${fmt(linha?.margem_praticada)}" style="${estilo}">
+          </div>`;
+        }).join('')}
+        <p class="sub" style="margin-top:10px">Valores da linha mais recente da
+          Análise de Preço de Venda para este produto em cada loja.</p>`;
+
+    } catch (erro) {
+      cadastroConteudo.innerHTML =
+        `<span style="color:#b3261e">${ui.esc(erro.message)}</span>`;
+    }
+  }
+
+
+  async function mostrarResumo(produtoSel) {
+    const alvo = raiz.querySelector('#resumo-info');
+    if (!alvo) return;
+    const produtoId = produtoSel.id;
+    const lojaClicada = lojas[0]?.id || '';
+    const sku = produtoSel.sku;
+    const descricao = produtoSel.descricao || '';
+    alvo.innerHTML = 'Consultando…';
+    try {
+      if (!produtoId || !sku) {
+        alvo.innerHTML = `<b>${ui.esc(descricao)}</b><br>
+          <span style="color:#b45309">Produto não vinculado ao cadastro — sem resumo.</span>`;
+        return;
+      }
+      const hoje = new Date();
+      const janela = [];
+      for (let i = 0; i < 12; i++) {
+        const d = new Date(hoje.getFullYear(), hoje.getMonth() - i, 1);
+        janela.push({ ano: d.getFullYear(), mes: d.getMonth() + 1 });
+      }
+      const anos = [...new Set(janela.map((m) => m.ano))];
+      const [ppeResp, vendasResp, notasResp, produtoResp] = await Promise.all([
+        sb.from('produto_por_estabelecimento')
+          .select('loja_id, estoque, preco_online, custo_reposicao, custo_ultima_compra')
+          .eq('produto_id', produtoId),
+        sb.from('produto_vendas_mensais')
+          .select('loja_id, ano, mes, quantidade, valor_venda')
+          .eq('produto_id', produtoId).in('ano', anos),
+        sb.from('preco_analises')
+          .select('loja_id, data, qtd_nf_entrada, valor_compra, custo_atual')
+          .eq('sku', sku).order('data', { ascending: false }).limit(1000),
+        sb.from('produtos').select('sku, descricao, unidade, ean')
+          .eq('id', produtoId).maybeSingle(),
+      ]);
+      const ppe = ppeResp.data || [];
+      const vendas = vendasResp.data || [];
+      const notas = notasResp.data || [];
+      const produto = produtoResp.data || {};
+      const num = (v) => Number(v) || 0;
+      const brl = (v) => num(v).toLocaleString('pt-BR',
+        { style: 'currency', currency: 'BRL' });
+      const nu = (v, d = 0) => num(v).toLocaleString('pt-BR',
+        { minimumFractionDigits: d, maximumFractionDigits: d });
+      const cobFmt = (c) => (c == null ? 'sem giro' : c > 999 ? '>999 d' : `${nu(c)} d`);
+
+      // giro set–nov/2026 por loja
+      const giro = new Map();
+      for (const v of vendas) {
+        if (v.ano === 2026 && v.mes >= 9 && v.mes <= 11) {
+          giro.set(v.loja_id, (giro.get(v.loja_id) || 0) + num(v.quantidade));
+        }
+      }
+      const porLoja = lojas.map((loja) => {
+        const v = ppe.find((x) => x.loja_id === loja.id) || {};
+        const estoque = num(v.estoque);
+        const custo = num(v.custo_reposicao) || num(v.custo_ultima_compra);
+        const preco = num(v.preco_online);
+        const media = (giro.get(loja.id) || 0) / 91;
+        const cobertura = media > 0 ? estoque / media : null;
+        let situacao = 'Saudável', cor = '#059669';
+        if (estoque < 0) { situacao = 'Estoque negativo'; cor = '#dc2626'; }
+        else if (cobertura != null && cobertura < 5) { situacao = 'Ruptura'; cor = '#dc2626'; }
+        else if (cobertura != null && cobertura > 45) { situacao = 'Excesso'; cor = '#d97706'; }
+        else if (media <= 0 && estoque > 0) { situacao = 'Sem giro'; cor = '#64748b'; }
+        return { loja, estoque, custo, preco, media, cobertura,
+          valorEstoque: Math.max(estoque, 0) * custo, situacao, cor,
+          margem: preco > 0 && custo > 0 ? (preco - custo) / preco * 100 : null };
+      });
+      const totalEstoque = porLoja.reduce((s, l) => s + l.estoque, 0);
+      const totalValor = porLoja.reduce((s, l) => s + l.valorEstoque, 0);
+      const mediaTotal = porLoja.reduce((s, l) => s + l.media, 0);
+      const clicada = porLoja.find((l) => l.loja.id === lojaClicada) || porLoja[0];
+
+      // oportunidades
+      const oportunidades = [];
+      const origens = porLoja.filter((l) => l.cobertura != null && l.cobertura > 45);
+      const destinos = porLoja.filter((l) => l.cobertura != null && l.cobertura < 5);
+      for (const d of destinos) {
+        const necessidade = d.media * 5 - d.estoque;
+        const origem = origens.filter((o) => o.loja.id !== d.loja.id)
+          .sort((a, b) => (b.estoque - b.media * 30) - (a.estoque - a.media * 30))[0];
+        if (origem) {
+          const qtd = Math.min(necessidade, origem.estoque - origem.media * 30);
+          if (qtd > 0) oportunidades.push(
+            `Transferir ${nu(qtd, 3)} un de ${origem.loja.nome} (excesso, ${cobFmt(origem.cobertura)}) para ${d.loja.nome} (ruptura, ${cobFmt(d.cobertura)}) — resolve sem comprar.`);
+        } else {
+          oportunidades.push(
+            `Comprar ${nu(necessidade, 3)} un para ${d.loja.nome} (ruptura, ${cobFmt(d.cobertura)}; sem excesso em outra loja) — ${brl(necessidade * d.custo)} a custo.`);
+        }
+      }
+      for (const o of origens) {
+        if (!destinos.length) oportunidades.push(
+          `${o.loja.nome} em excesso: ${nu(o.estoque, 3)} un, ${cobFmt(o.cobertura)} de cobertura, ${brl((o.estoque - o.media * 45) * o.custo)} parados acima de 45 dias.`);
+      }
+      for (const l of porLoja) {
+        if (l.estoque < 0) oportunidades.push(
+          `${l.loja.nome} com estoque negativo (${nu(l.estoque, 3)} un) — conferir entrada/baixa.`);
+        if (l.preco > 0 && l.custo > 0 && l.preco <= l.custo) oportunidades.push(
+          `${l.loja.nome} vendendo no custo ou abaixo: preço ${brl(l.preco)} x custo ${brl(l.custo)} (margem ${nu(l.margem, 2)}%).`);
+        if (l.preco <= 0 && l.estoque > 0) oportunidades.push(
+          `${l.loja.nome} sem preço de venda com ${nu(l.estoque, 3)} un em estoque.`);
+        if (l.media <= 0 && l.estoque > 0) oportunidades.push(
+          `${l.loja.nome} sem giro set–nov com ${nu(l.estoque, 3)} un (${brl(l.valorEstoque)}) parados.`);
+      }
+      if (!oportunidades.length) oportunidades.push(
+        'Nenhuma oportunidade imediata: cobertura saudável nas lojas, sem excesso, ruptura ou preço no custo.');
+
+      // compra x venda por mês (todas as lojas)
+      const compraQtd = new Map(), compraValor = new Map();
+      for (const n of notas) {
+        const d = new Date(`${n.data}T00:00:00`);
+        const k = `${d.getFullYear()}-${d.getMonth() + 1}`;
+        compraQtd.set(k, (compraQtd.get(k) || 0) + num(n.qtd_nf_entrada));
+        compraValor.set(k, (compraValor.get(k) || 0) + num(n.valor_compra));
+      }
+      const vendaQtd = new Map(), vendaValor = new Map();
+      for (const v of vendas) {
+        const k = `${v.ano}-${v.mes}`;
+        vendaQtd.set(k, (vendaQtd.get(k) || 0) + num(v.quantidade));
+        vendaValor.set(k, (vendaValor.get(k) || 0) + num(v.valor_venda));
+      }
+      const serie = (mapa) => janela.map(({ ano, mes }) => mapa.get(`${ano}-${mes}`) || 0);
+      const linhaTabela = (rotulo, valores, fmt) => {
+        const total = valores.reduce((s, v) => s + v, 0);
+        return `<tr><td style="text-align:left;white-space:nowrap">${rotulo}</td>`
+          + valores.map((v) => `<td class="num ${v ? '' : 'zero-mensal'}">${fmt(v)}</td>`).join('')
+          + `<td class="num"><b>${fmt(total)}</b></td>`
+          + `<td class="num"><b>${fmt(total / valores.length)}</b></td></tr>`;
+      };
+      const fmtQtd = (v) => nu(v, 3);
+      const fmtValor = (v) => nu(v, 2);
+
+      // rosca estoque a custo por loja
+      const CORES = ['#2563eb', '#7c3aed', '#0891b2', '#d97706'];
+      let off = 0;
+      const segs = porLoja.map((l, idx) => {
+        const p = totalValor > 0 ? l.valorEstoque / totalValor * 100 : 0;
+        const seg = p > 0 ? `<circle cx="21" cy="21" r="15.915" fill="none"
+          stroke="${CORES[idx % 4]}" stroke-width="6"
+          stroke-dasharray="${Math.max(p - 0.4, 0.1)} ${100 - p + 0.4}"
+          stroke-dashoffset="${25 - off}"><title>${ui.esc(l.loja.nome)}: ${nu(p, 1)}%</title></circle>` : '';
+        off += p;
+        return seg;
+      }).join('');
+
+      const kpi = (rotulo, valor, sub, hl) => `<div style="flex:1;min-width:150px;
+        border:1px solid #e2e8f0;border-radius:14px;padding:14px;
+        ${hl ? 'background:linear-gradient(135deg,#2563eb,#7c3aed);color:#fff;border:0' : 'background:#fff'}">
+        <div style="font-size:11px;text-transform:uppercase;letter-spacing:.04em;opacity:.75">${rotulo}</div>
+        <div style="font-size:22px;font-weight:800;margin:4px 0">${valor}</div>
+        <div style="font-size:12px;opacity:.75">${sub}</div></div>`;
+
+      alvo.innerHTML = `
+        <div style="margin-bottom:10px">
+          <b style="font-size:16px">${ui.esc(produto.sku || sku)} — ${ui.esc(produto.descricao || descricao)}</b>
+          <span class="sub"> · ${ui.esc(produto.unidade || '')}${produto.ean ? ` · EAN ${ui.esc(produto.ean)}` : ''}</span>
+        </div>
+        <div style="display:flex;gap:12px;flex-wrap:wrap;margin-bottom:14px">
+          ${kpi('Estoque total', `${nu(totalEstoque, 3)} un`, 'somando as 4 lojas', false)}
+          ${kpi('Valor em estoque (custo)', brl(totalValor), 'estoque x custo por loja', true)}
+          ${kpi('Preço de venda', brl(clicada?.preco), ui.esc(clicada?.loja.nome || ''), false)}
+          ${kpi('Custo', brl(clicada?.custo), clicada?.margem != null ? `margem ${nu(clicada.margem, 2)}%` : 'sem margem', false)}
+          ${kpi('Cobertura', cobFmt(clicada?.cobertura), ui.esc(clicada?.loja.nome || ''), false)}
+          ${kpi('Venda média/dia', nu(mediaTotal, 3), 'set–nov/2026, 4 lojas', false)}
+        </div>
+        <div style="display:grid;grid-template-columns:minmax(260px,1fr) 2fr;gap:14px;margin-bottom:14px">
+          <div style="border:1px solid #e2e8f0;border-radius:14px;padding:16px;background:#fff">
+            <h3 style="margin:0 0 12px">Estoque a custo por loja</h3>
+            <div style="display:flex;gap:14px;align-items:center;flex-wrap:wrap">
+              <svg width="170" height="170" viewBox="0 0 42 42" role="img">
+                <circle cx="21" cy="21" r="15.915" fill="none" stroke="#e8edf5" stroke-width="6"/>${segs}
+                <text x="21" y="20.5" text-anchor="middle" font-size="3.2" font-weight="700" fill="#0f172a">${brl(totalValor)}</text>
+                <text x="21" y="25" text-anchor="middle" font-size="2.2" fill="#64748b">estoque a custo</text>
+              </svg>
+              <div style="display:grid;gap:8px;font-size:13px;flex:1;min-width:150px">
+                ${porLoja.map((l, idx) => `<div style="display:flex;gap:8px;align-items:center">
+                  <i style="width:12px;height:12px;border-radius:3px;background:${CORES[idx % 4]};display:inline-block"></i>
+                  ${ui.esc(l.loja.nome)}<b style="margin-left:auto">${totalValor > 0 ? nu(l.valorEstoque / totalValor * 100, 1) : '0,0'}%</b></div>`).join('')}
+              </div>
+            </div>
+          </div>
+          <div style="border:1px solid #e2e8f0;border-radius:14px;padding:16px;background:#fff;overflow-x:auto">
+            <h3 style="margin:0 0 12px">Produto por estabelecimento</h3>
+            <table class="tabela-relatorio">
+              <thead><tr><th>Loja</th><th class="num">Estoque</th>
+                <th class="num">Estoque a custo</th><th class="num">Custo</th>
+                <th class="num">Preço venda</th><th class="num">Margem</th>
+                <th class="num">Venda média/dia</th><th class="num">Cobertura</th>
+                <th>Situação</th></tr></thead>
+              <tbody>${porLoja.map((l) => `<tr>
+                <td>${ui.esc(l.loja.nome)}${l.loja.id === lojaClicada ? ' (selecionada)' : ''}</td>
+                <td class="num ${l.estoque < 0 ? '' : ''}" ${l.estoque < 0 ? 'style="color:#dc2626;font-weight:700"' : ''}>${nu(l.estoque, 3)}</td>
+                <td class="num">${brl(l.valorEstoque)}</td>
+                <td class="num">${brl(l.custo)}</td>
+                <td class="num">${brl(l.preco)}</td>
+                <td class="num">${l.margem == null ? '—' : `${nu(l.margem, 2)}%`}</td>
+                <td class="num">${nu(l.media, 3)}</td>
+                <td class="num">${cobFmt(l.cobertura)}</td>
+                <td style="color:${l.cor};font-weight:700">${l.situacao}</td></tr>`).join('')}
+              </tbody>
+              <tfoot><tr><td><b>Total</b></td>
+                <td class="num"><b>${nu(totalEstoque, 3)}</b></td>
+                <td class="num"><b>${brl(totalValor)}</b></td>
+                <td colspan="4"></td>
+                <td class="num"><b>${nu(mediaTotal, 3)}</b></td>
+                <td colspan="2"></td></tr></tfoot>
+            </table>
+          </div>
+        </div>
+        <div style="border:1px solid #e2e8f0;border-radius:14px;padding:16px;background:#fff;margin-bottom:14px">
+          <h3 style="margin:0 0 10px">Oportunidades</h3>
+          <ul style="margin:0;padding-left:18px;line-height:1.7">
+            ${oportunidades.map((o) => `<li>${ui.esc(o)}</li>`).join('')}
+          </ul>
+        </div>
+        <div style="border:1px solid #e2e8f0;border-radius:14px;padding:16px;background:#fff">
+          <h3 style="margin:0 0 12px">Compra x Venda por mês (4 lojas)</h3>
+          <div style="overflow:auto">
+            <table class="tabela-relatorio tabela-vendas">
+              <thead><tr><th></th>
+                ${janela.map(({ ano, mes }) => `<th class="num">${MESES_CURTOS[mes - 1]}/${ano}</th>`).join('')}
+                <th class="num">Total<br>Período</th><th class="num">Média<br>Período</th>
+              </tr></thead>
+              <tbody>
+                ${linhaTabela('Quantidade de Compra', serie(compraQtd), fmtQtd)}
+                ${linhaTabela('Quantidade de Venda', serie(vendaQtd), fmtQtd)}
+                ${linhaTabela('Valor de Compra', serie(compraValor), fmtValor)}
+                ${linhaTabela('Valor de Venda', serie(vendaValor), fmtValor)}
+              </tbody>
+            </table>
+          </div>
+          <div class="sub" style="margin-top:6px">Compra das notas de entrada
+            (quantidade e valor por nota); venda mensal do produto.
+            Giro/cobertura: venda set–nov/2026 ÷ 91 dias; excesso acima de
+            45 dias, ruptura abaixo de 5 dias.</div>
+        </div>`;
+    } catch (erro) {
+      alvo.innerHTML = `<span style="color:#b3261e">${ui.esc(erro.message)}</span>`;
+    }
+  }
+
 
   // ---------------------------------------------------------------- coleta
   async function coletar() {
