@@ -5,7 +5,7 @@ import * as ui from './ui.js?v=20261205g';
 import * as estoque from './views/estoque.js?v=20261213d';
 import * as tela from './views/tela.js?v=20261213d';
 import * as relatorios from './views/relatorios.js?v=20261210b';
-import * as dashboard from './views/dashboard.js?v=20261213j';
+import * as dashboard from './views/dashboard.js?v=20261213l';
 
 const app = document.getElementById('app');
 let perfil = null;
