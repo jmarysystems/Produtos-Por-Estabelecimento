@@ -73,6 +73,20 @@ export async function render(raiz, ctx) {
       <div id="resultado-fornecedor" style="margin-top:10px;max-height:260px;overflow:auto"></div>
     </div>
 
+
+    <style>
+      #painel-resumo .tabela-relatorio{width:100%;border-collapse:collapse;font-size:12px;background:#fff}
+      #painel-resumo .tabela-relatorio thead th{background:#0f2744;color:#fff;font-size:10px;font-weight:600;text-transform:uppercase;letter-spacing:.3px;padding:8px;text-align:left;border:1px solid #2b3a4a;white-space:nowrap}
+      #painel-resumo .tabela-relatorio tbody td{border:1px solid #2b3a4a;padding:6px 8px;vertical-align:middle;background:#fff}
+      #painel-resumo .tabela-relatorio tbody tr:hover td{background:#fdf3c4}
+      #painel-resumo .tabela-relatorio .num{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+      #painel-resumo .tabela-relatorio tfoot td{background:#e5e7eb;font-weight:700;padding:7px 8px;border:1px solid #d1d5db}
+      #painel-resumo .zero-mensal{color:#9ca3af}
+      #painel-historico .tabela{width:100%;border-collapse:collapse;font-size:12px}
+      #painel-historico .tabela th{background:#0f2744;color:#fff;font-size:10px;font-weight:600;text-transform:uppercase;padding:8px;text-align:left;border:1px solid #2b3a4a;white-space:nowrap}
+      #painel-historico .tabela td{border:1px solid #2b3a4a;padding:6px 8px;background:#fff}
+      #painel-historico .tabela .num{text-align:right;white-space:nowrap}
+    </style>
     <div class="abas" style="display:flex;gap:8px;margin-bottom:12px;flex-wrap:wrap">
       ${[['basicos','Dados Básicos'],['resumo','Resumo'],['cadastro','Cadastro'],['historico','Histórico de Custo']]
         .map(([id,rotulo],i)=>`<button type="button" class="botao-pequeno aba-estoque" data-aba="${id}" style="${i===0?'background:#2563eb;color:#fff;font-weight:600':''}">${rotulo}</button>`).join('')}
