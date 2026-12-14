@@ -26,25 +26,22 @@ const nu = (v, d = 0) => (v == null ? '—' : num(v).toLocaleString('pt-BR',
   { minimumFractionDigits: d, maximumFractionDigits: d }));
 const cobFmt = (c) => (c == null ? 'sem giro' : c > 999 ? '>999 d' : `${nu(c)} d`);
 
-async function buscarTudo(tabela, select, aplicar) {
-  let qc = sb.from(tabela).select('id', { count: 'exact', head: true });
-  if (aplicar) qc = aplicar(qc);
-  const { count, error: erroCount } = await qc;
-  if (erroCount) throw new Error(erroCount.message);
-  const paginas = Math.ceil((count || 0) / 1000);
+async function buscarTudo(tabela, select, aplicar, progresso) {
+  // Paginação por chave (id > último): sem count exact e sem offset profundo,
+  // que estouram o statement_timeout do usuário autenticado.
   const linhas = [];
-  for (let lote = 0; lote < paginas; lote += 10) {
-    const pedidos = [];
-    for (let p = lote; p < Math.min(lote + 10, paginas); p += 1) {
-      let q = sb.from(tabela).select(select).order('id')
-        .range(p * 1000, p * 1000 + 999);
-      if (aplicar) q = aplicar(q);
-      pedidos.push(q);
-    }
-    for (const { data, error } of await Promise.all(pedidos)) {
-      if (error) throw new Error(error.message);
-      linhas.push(...(data || []));
-    }
+  let ultimoId = null;
+  for (;;) {
+    let q = sb.from(tabela).select(select).order('id').limit(1000);
+    if (aplicar) q = aplicar(q);
+    if (ultimoId) q = q.gt('id', ultimoId);
+    const { data, error } = await q;
+    if (error) throw new Error(error.message);
+    if (!data || !data.length) break;
+    linhas.push(...data);
+    ultimoId = data[data.length - 1].id;
+    if (progresso) progresso(linhas.length);
+    if (data.length < 1000) break;
   }
   return linhas;
 }
@@ -244,10 +241,14 @@ const tdProduto = (i) => `<td><span class="sku">${ui.esc(i.sku)}</span><br>
 
 export async function render(raiz, ctx) {
   ctx.setTitulo('Dashboard');
-  raiz.innerHTML = '<div class="carregando">Carregando dados do dashboard…</div>';
+  const carregando = (texto) => {
+    raiz.innerHTML = `<div class="carregando">Carregando dados do dashboard… ${texto}</div>`;
+  };
+  carregando('');
   const [ppe, produtos, categorias, vendas] = await Promise.all([
     buscarTudo('produto_por_estabelecimento',
-      'id,loja_id,produto_id,estoque,preco_online,custo_reposicao,custo_ultima_compra'),
+      'id,loja_id,produto_id,estoque,preco_online,custo_reposicao,custo_ultima_compra',
+      null, (n) => carregando(`estoque ${nu(n)} registros`)),
     buscarTudo('produtos', 'id,sku,descricao,categoria_id',
       (q) => q.eq('ativo', true)),
     buscarTudo('arm_categorias', 'id,descricao'),
