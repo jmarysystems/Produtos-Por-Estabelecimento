@@ -579,6 +579,8 @@ export async function render(raiz, ctx) {
   }
 
 
+  const MESES_CURTOS = ['Jan', 'Fev', 'Mar', 'Abr', 'Mai', 'Jun',
+    'Jul', 'Ago', 'Set', 'Out', 'Nov', 'Dez'];
   async function mostrarResumo(produtoSel) {
     const alvo = raiz.querySelector('#resumo-info');
     if (!alvo) return;
