@@ -87,7 +87,7 @@ export async function render(raiz, ctx) {
       #painel-historico .tabela .num{text-align:right;white-space:nowrap}
     </style>
     <div class="abas" style="display:flex;gap:8px;margin-bottom:12px;flex-wrap:wrap">
-      ${[['basicos','Dados Básicos'],['resumo','Resumo'],['cadastro','Cadastro'],['historico','Histórico de Custo']]
+      ${[['basicos','Dados Básicos'],['resumo','Resumo'],['cadastro','Cadastro'],['historico','Histórico de Custo'],['ressarcimento','Ressarcimento']]
         .map(([id,rotulo],i)=>`<button type="button" class="botao-pequeno aba-estoque" data-aba="${id}" style="${i===0?'background:#2563eb;color:#fff;font-weight:600':''}">${rotulo}</button>`).join('')}
     </div>
     <div class="cartao" id="painel-resumo" hidden>
@@ -101,6 +101,25 @@ export async function render(raiz, ctx) {
     <div class="cartao" id="painel-historico" hidden>
       <div class="cartao-topo"><h2>Histórico de Custo</h2><span class="sub" id="historico-resumo"></span></div>
       <div id="historico-conteudo" class="sub">Clique em um produto na aba Dados Básicos para ver o histórico de custo.</div>
+    </div>
+    <div class="cartao" id="painel-ressarcimento" hidden>
+      <div class="cartao-topo"><h2>Ressarcimento</h2>
+        <button type="button" class="botao-primario" id="ress-gerar">Gerar Cálculo</button></div>
+      <div class="grade grade-3" style="max-width:1200px">
+        <label class="campo"><span>Pesquisar produto (SKU, EAN ou descrição)</span>
+          <input type="search" id="ress-busca" placeholder="SKU, EAN ou descrição"></label>
+        <label class="campo"><span>Base do cálculo</span>
+          <select id="ress-base">
+            <option value="ultima-entrada" selected>Última entrada em cada loja</option>
+            <option value="estoque">Estoque atual</option>
+          </select></label>
+        <label class="campo"><span>Fornecedor</span>
+          <input type="text" id="ress-fornecedor" placeholder="Código — razão social"></label>
+        <label class="campo"><span>Contato</span>
+          <input type="text" id="ress-contato" placeholder="Nome do contato"></label>
+      </div>
+      <div id="ress-resultado" style="margin:10px 0;max-height:260px;overflow:auto"></div>
+      <div id="ress-tabela"></div>
     </div>
     <div class="cartao" id="painel-basicos">
       <div class="cartao-topo">
@@ -402,7 +421,7 @@ export async function render(raiz, ctx) {
         o.style.color = ativa ? '#fff' : '';
         o.style.fontWeight = ativa ? '600' : '';
       }
-      for (const id of ['basicos', 'resumo', 'cadastro', 'historico']) {
+      for (const id of ['basicos', 'resumo', 'cadastro', 'historico', 'ressarcimento']) {
         raiz.querySelector(`#painel-${id}`).hidden = id !== b.dataset.aba;
       }
     });
@@ -1556,6 +1575,156 @@ export async function render(raiz, ctx) {
     blocoFornecedor.hidden = false;
     clearTimeout(temporizadorFornecedor);
     temporizadorFornecedor = setTimeout(() => procurarFornecedor(buscaFornecedor.value), 350);
+  });
+
+  // ------------------------------------------- aba Ressarcimento
+  const itensRessarcimento = [];
+  const buscaRess = raiz.querySelector('#ress-busca');
+  const resultadoRess = raiz.querySelector('#ress-resultado');
+  const tabelaRess = raiz.querySelector('#ress-tabela');
+  const baseRess = raiz.querySelector('#ress-base');
+  const fornecedorRess = raiz.querySelector('#ress-fornecedor');
+  const contatoRess = raiz.querySelector('#ress-contato');
+  const botaoGerarRess = raiz.querySelector('#ress-gerar');
+  let temporizadorRess;
+  const brl = (v) => 'R$ ' + Number(v || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const qtdFmt = (v) => Number(v || 0).toLocaleString('pt-BR', { maximumFractionDigits: 3 });
+
+  function qtdBase(item, lojaId) {
+    return baseRess.value === 'estoque'
+      ? (item.estoquePorLoja.get(lojaId) || 0)
+      : (item.entradaPorLoja.get(lojaId)?.qtd || 0);
+  }
+  function totalItem(item) {
+    const dif = Math.max(0, item.precoAtual - item.novoPreco);
+    const qtd = lojas.reduce((s, l) => s + qtdBase(item, l.id), 0);
+    return { dif, qtd, valor: dif * qtd };
+  }
+  function desenharRessarcimento() {
+    if (!itensRessarcimento.length) {
+      tabelaRess.innerHTML = '<div class="sub">Pesquise e adicione produtos para montar o cálculo.</div>';
+      return;
+    }
+    let totalGeral = 0;
+    const linhas = itensRessarcimento.map((item, i) => {
+      const t = totalItem(item); totalGeral += t.valor;
+      return `<tr><td>${ui.esc(item.sku)} — ${ui.esc(item.descricao)}</td><td>${ui.esc(item.ean || '—')}</td>
+        <td class="num">${brl(item.precoAtual)}</td>
+        <td class="num"><input type="text" inputmode="decimal" data-novo="${i}" value="${String(item.novoPreco).replace('.', ',')}" style="width:90px;text-align:right"></td>
+        <td class="num">${brl(t.dif)}</td><td class="num">${qtdFmt(t.qtd)} un</td>
+        <td class="num"><strong>${brl(t.valor)}</strong></td>
+        <td><button type="button" class="botao-pequeno" data-remover="${i}">Remover</button></td></tr>`;
+    }).join('');
+    tabelaRess.innerHTML = `<table class="tabela"><thead><tr><th>SKU — Descrição</th><th>EAN</th><th>Preço atual</th><th>Novo preço</th><th>Diferença/un</th><th>Quantidade (${baseRess.value === 'estoque' ? 'estoque' : 'última entrada'})</th><th>Ressarcimento</th><th></th></tr></thead>
+      <tbody>${linhas}</tbody><tfoot><tr><td colspan="6">TOTAL</td><td class="num">${brl(totalGeral)}</td><td></td></tr></tfoot></table>`;
+    tabelaRess.querySelectorAll('[data-novo]').forEach((inp) => inp.addEventListener('change', () => {
+      itensRessarcimento[Number(inp.dataset.novo)].novoPreco = Number(inp.value.replace(/\./g, '').replace(',', '.')) || 0;
+      desenharRessarcimento();
+    }));
+    tabelaRess.querySelectorAll('[data-remover]').forEach((b) => b.addEventListener('click', () => {
+      itensRessarcimento.splice(Number(b.dataset.remover), 1); desenharRessarcimento();
+    }));
+  }
+  async function adicionarRessarcimento(produto) {
+    if (itensRessarcimento.some((i) => i.sku === produto.sku)) return;
+    const [{ data: ppe }, { data: notas }] = await Promise.all([
+      sb.from('produto_por_estabelecimento').select('loja_id,estoque,preco_online,custo_ultima_entrada').eq('produto_id', produto.id),
+      sb.from('preco_analises').select('loja_id,data,custo_atual,numero_nf,serie_nf,cod_fornecedor,fornecedor,qtd_nf_entrada')
+        .eq('sku', produto.sku).order('data', { ascending: false }).order('criado_em', { ascending: false }).limit(200),
+    ]);
+    const estoquePorLoja = new Map((ppe || []).map((v) => [v.loja_id, Number(v.estoque) || 0]));
+    const entradaPorLoja = new Map();
+    for (const n of notas || []) if (!entradaPorLoja.has(n.loja_id)) entradaPorLoja.set(n.loja_id, { qtd: Number(n.qtd_nf_entrada) || 0, custo: Number(n.custo_atual) || 0, nf: n.numero_nf, serie: n.serie_nf, data: n.data, codFornecedor: n.cod_fornecedor, fornecedor: n.fornecedor });
+    const precoAtual = Math.max(0, ...(ppe || []).map((v) => Number(v.preco_online) || 0));
+    const custo = Math.max(0, ...(ppe || []).map((v) => Number(v.custo_ultima_entrada) || 0));
+    itensRessarcimento.push({ ...produto, precoAtual, novoPreco: precoAtual, custo, estoquePorLoja, entradaPorLoja });
+    const ultima = [...entradaPorLoja.values()][0];
+    if (ultima && !fornecedorRess.value) fornecedorRess.value = `${ultima.codFornecedor || ''} — ${ultima.fornecedor || ''}`.trim();
+    desenharRessarcimento();
+  }
+  buscaRess.addEventListener('input', () => {
+    clearTimeout(temporizadorRess);
+    temporizadorRess = setTimeout(async () => {
+      const termo = limparTermo(buscaRess.value);
+      if (termo.length < 2) { resultadoRess.innerHTML = ''; return; }
+      const { data } = await sb.from('produtos').select('id,sku,ean,descricao,unidade').eq('ativo', true)
+        .or(`sku.ilike.%${termo}%,ean.ilike.%${termo}%,descricao.ilike.%${termo}%`).order('sku').limit(30);
+      resultadoRess.innerHTML = (data || []).map((p, i) =>
+        `<div style="display:flex;justify-content:space-between;gap:10px;padding:6px 0;border-bottom:1px solid #e5e7eb">
+          <span>${ui.esc(p.sku)} — ${ui.esc(p.descricao)} <span class="sub">${ui.esc(p.ean || '')}</span></span>
+          <button type="button" class="botao-pequeno" data-add="${i}">Adicionar</button></div>`).join('')
+        || '<div class="sub">Nenhum produto encontrado.</div>';
+      resultadoRess.querySelectorAll('[data-add]').forEach((b) => b.addEventListener('click', () => adicionarRessarcimento(data[Number(b.dataset.add)])));
+    }, 350);
+  });
+  baseRess.addEventListener('change', desenharRessarcimento);
+  desenharRessarcimento();
+
+  botaoGerarRess.addEventListener('click', async () => {
+    if (!itensRessarcimento.length) { alert('Adicione pelo menos um produto.'); return; }
+    botaoGerarRess.disabled = true; botaoGerarRess.textContent = 'Gerando...';
+    try {
+      const hoje = new Date().toLocaleDateString('pt-BR');
+      const baseTxt = baseRess.value === 'estoque' ? 'estoque em loja' : 'última entrada em cada loja';
+      let totalGeral = 0, totalQtd = 0;
+      const linhasItens = itensRessarcimento.map((item) => {
+        const t = totalItem(item); totalGeral += t.valor; totalQtd += t.qtd;
+        return `<tr><td>${ui.esc(item.sku)} — ${ui.esc(item.descricao)}</td><td>${ui.esc(item.ean || '—')}</td><td>${qtdFmt(t.qtd)} un</td><td>${brl(item.custo)}</td><td>${brl(t.dif)}</td><td><strong>${brl(t.valor)}</strong></td></tr>`;
+      }).join('');
+      const linhasLojas = lojas.map((loja) => {
+        let totalLoja = 0;
+        const celulas = itensRessarcimento.map((item) => {
+          const qtd = qtdBase(item, loja.id);
+          const valor = Math.max(0, item.precoAtual - item.novoPreco) * qtd; totalLoja += valor;
+          const ent = item.entradaPorLoja.get(loja.id);
+          return `<td>${qtdFmt(qtd)}</td><td>${brl(valor)}</td>`;
+        }).join('');
+        const nfs = [...new Set(itensRessarcimento.map((i) => i.entradaPorLoja.get(loja.id)?.nf).filter(Boolean))].join(', ');
+        return `<tr><td>${ui.esc(loja.nome)}${nfs ? ` (NF ${ui.esc(nfs)})` : ''}</td>${celulas}<td><strong>${brl(totalLoja)}</strong></td></tr>`;
+      }).join('');
+      const cabItens = itensRessarcimento.map((i) => `<th>${ui.esc(i.sku)} (un)</th><th>Ressarcimento</th>`).join('');
+      const primeiro = itensRessarcimento[0];
+      const html = `<!DOCTYPE html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Ressarcimento — Claeck Supermercados</title><style>
+body{font-family:Arial,Helvetica,sans-serif;background:#f3f5f8;color:#17202a;margin:0;padding:24px}main{max-width:980px;margin:auto;background:#fff;border-radius:14px;padding:32px;box-shadow:0 4px 24px rgba(0,0,0,.08)}
+h1{color:#0f2744;margin:0 0 6px;font-size:26px}h2{color:#0f2744;margin:28px 0 10px;font-size:19px}.sub{color:#5b6b7a;margin-bottom:20px}
+.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:14px}.card{background:#eef4fb;border:1px solid #cfdfef;border-radius:12px;padding:16px}.card b{display:block;font-size:24px;color:#0f2744;margin-top:4px}
+.card.total{background:#0f2744;color:#fff}.card.total b{color:#fff}table{width:100%;border-collapse:collapse;margin-top:8px}th{background:#0f2744;color:#fff;text-align:left;padding:10px}
+td{padding:10px;border-bottom:1px solid #dde5ec}td:not(:first-child),th:not(:first-child){text-align:right}tfoot td{font-weight:bold;background:#e5e7eb}
+.nota{background:#fff8e1;border:1px solid #f0d48a;border-radius:10px;padding:14px;margin-top:22px}small{color:#5b6b7a}@media print{body{background:#fff;padding:0}main{box-shadow:none}}
+</style></head><body><main>
+<h1>Solicitação de ressarcimento — redução de preço de venda</h1>
+<div class="sub">Claeck Supermercados · Fornecedor: <strong>${ui.esc(fornecedorRess.value || '—')}</strong>${contatoRess.value ? ` · Contato: ${ui.esc(contatoRess.value)}` : ''} · Base: ${baseTxt} · Data: ${hoje}</div>
+<div class="cards"><div class="card">Preço de venda atual<b>${brl(primeiro.precoAtual)}</b></div>
+<div class="card">Novo preço de venda<b>${brl(primeiro.novoPreco)}</b></div>
+<div class="card">Diferença por unidade<b>${brl(Math.max(0, primeiro.precoAtual - primeiro.novoPreco))}</b></div>
+<div class="card">Quantidade total (${itensRessarcimento.length} ${itensRessarcimento.length === 1 ? 'item' : 'itens'})<b>${qtdFmt(totalQtd)} un</b></div>
+<div class="card total">Ressarcimento solicitado<b>${brl(totalGeral)}</b></div></div>
+<h2>Itens</h2><table><thead><tr><th>SKU — Descrição</th><th>EAN</th><th>Quantidade</th><th>Custo última entrada</th><th>Diferença/un</th><th>Ressarcimento</th></tr></thead>
+<tbody>${linhasItens}</tbody><tfoot><tr><td colspan="2">TOTAL</td><td>${qtdFmt(totalQtd)} un</td><td></td><td></td><td>${brl(totalGeral)}</td></tr></tfoot></table>
+<h2>Quantidade e ressarcimento por loja</h2><table><thead><tr><th>Loja</th>${cabItens}<th>Total da loja</th></tr></thead><tbody>${linhasLojas}</tbody></table>
+<div class="nota"><strong>Base do cálculo:</strong> diferença entre o preço de venda atual e o novo preço, aplicada sobre a quantidade da ${baseTxt} de cada item.</div>
+<p><small>Documento gerado em ${hoje} a partir dos dados do sistema JMarySystems. Total: ${brl(totalGeral)}.</small></p>
+</main></body></html>`;
+      const { data: cfg } = await sb.from('config_publicacao').select('github_token').eq('id', 1).single();
+      if (!cfg?.github_token) throw new Error('Token de publicação não configurado.');
+      const agora = new Date();
+      const carimbo = agora.toISOString().replace(/[-:T]/g, '').slice(0, 14);
+      const nome = `ressarcimento-${carimbo}.html`;
+      const resp = await fetch(`https://api.github.com/repos/jmarysystems/temporario/contents/${nome}`, {
+        method: 'PUT',
+        headers: { Authorization: `Bearer ${cfg.github_token}`, Accept: 'application/vnd.github+json' },
+        body: JSON.stringify({ message: `Ressarcimento ${carimbo}`, content: btoa(unescape(encodeURIComponent(html))) }),
+      });
+      if (!resp.ok) throw new Error(`GitHub respondeu ${resp.status}`);
+      const url = `https://www.jmarysystems.com.br/temporario/${nome}`;
+      for (let i = 0; i < 36; i++) {
+        try { const r = await fetch(url, { method: 'HEAD', cache: 'no-store' }); if (r.ok) break; } catch (e) { /* aguarda */ }
+        await new Promise((r) => setTimeout(r, 5000));
+      }
+      window.open(url, '_blank');
+    } catch (erro) { alert(`Não foi possível gerar: ${erro.message}`); }
+    botaoGerarRess.disabled = false; botaoGerarRess.textContent = 'Gerar Cálculo';
   });
 
   await carregar(true);
