@@ -156,8 +156,24 @@ function analisar(ppe, produtos, categorias, vendas) {
   compra.sort((a, b) => b.valor_compra - a.valor_compra);
   rupturaTransf.sort((a, b) => b.valor_recebido - a.valor_recebido);
 
+  const porLoja = LOJAS.map(([id, nome]) => {
+    const daLojaItens = itens.filter((i) => i.loja_id === id);
+    const giro = daLojaItens.filter((i) => !i.excl_giro && i.media > 0
+      && i.cobertura != null);
+    return {
+      id, nome,
+      produtos: new Set(daLojaItens.map((i) => i.produto_id)).size,
+      valor_estoque: daLojaItens.reduce((s2, i) => s2 + i.valor_estoque, 0),
+      excesso_valor: giro.filter((i) => i.cobertura > 45)
+        .reduce((s2, i) => s2 + (i.estoque - i.media * 45) * i.custo, 0),
+      rupturas: giro.filter((i) => i.cobertura < 5).length,
+      compra_valor: compra.filter((i) => i.loja_id === id)
+        .reduce((s2, i) => s2 + i.valor_compra, 0),
+      estoque_negativo: daLojaItens.filter((i) => i.estoque < 0).length,
+    };
+  });
   return {
-    itens, transferencias, precoZero, precoCusto, compra, rupturaTransf,
+    itens, transferencias, precoZero, precoCusto, compra, rupturaTransf, porLoja,
     kpis: {
       produtos: new Set(itens.map((i) => i.produto_id)).size,
       vinculos: itens.length,
@@ -202,6 +218,18 @@ const CSS = `
 .dash .neg{color:#dc2626;font-weight:700}
 .dash .pos{color:#059669;font-weight:700}
 .dash .rolagem{overflow-x:auto}
+.dash .graficos{grid-template-columns:minmax(280px,1fr) 2fr;margin-bottom:16px}
+@media(max-width:900px){.dash .graficos{grid-template-columns:1fr}}
+.dash .card h3{margin:0 0 12px;font-size:16px}
+.dash .donut{display:flex;gap:16px;align-items:center;flex-wrap:wrap}
+.dash .legend{display:grid;gap:8px;font-size:13px;flex:1;min-width:160px}
+.dash .legend div{display:flex;align-items:center;gap:8px}
+.dash .legend i{width:12px;height:12px;border-radius:3px;display:inline-block}
+.dash .legend b{margin-left:auto}
+.dash .barra{height:8px;background:var(--track);border-radius:99px;min-width:70px}
+.dash .barra i{display:block;height:100%;border-radius:99px;
+  background:linear-gradient(90deg,#2563eb,#7c3aed)}
+.dash tfoot td{font-weight:800;border-top:2px solid var(--line)}
 .dash .metodologia{color:var(--mut);font-size:12px;margin-top:14px;line-height:1.6}
 `;
 
@@ -317,6 +345,70 @@ export async function render(raiz, ctx) {
           <td class="r">${brl(i.valor_compra)}</td></tr>`));
   }
 
+  function graficos() {
+    const CORES = ['#2563eb', '#7c3aed', '#0891b2', '#d97706'];
+    const total = A.porLoja.reduce((s2, l) => s2 + l.valor_estoque, 0) || 1;
+    let off = 0;
+    const segs = A.porLoja.map((l, idx) => {
+      const p = l.valor_estoque / total * 100;
+      const seg = `<circle cx="21" cy="21" r="15.915" fill="none"
+        stroke="${CORES[idx]}" stroke-width="6"
+        stroke-dasharray="${Math.max(p - 0.4, 0.1)} ${100 - p + 0.4}"
+        stroke-dashoffset="${25 - off}"><title>${ui.esc(l.nome)}:
+        ${nu(p, 1)}%</title></circle>`;
+      off += p;
+      return seg;
+    }).join('');
+    const maxCompra = Math.max(...A.porLoja.map((l) => l.compra_valor), 1);
+    const tot = (campo) => A.porLoja.reduce((s2, l) => s2 + l[campo], 0);
+    return `<section class="grid graficos">
+      <div class="card"><h3>Estoque a custo por loja</h3>
+        <div class="donut">
+          <svg width="200" height="200" viewBox="0 0 42 42" role="img">
+            <circle cx="21" cy="21" r="15.915" fill="none"
+              stroke="var(--track)" stroke-width="6"/>${segs}
+            <text x="21" y="20.5" text-anchor="middle" font-size="3.2"
+              font-weight="700" fill="var(--ink)">${brl(total)}</text>
+            <text x="21" y="25" text-anchor="middle" font-size="2.2"
+              fill="var(--mut)">estoque a custo</text>
+          </svg>
+          <div class="legend">${A.porLoja.map((l, idx) => `<div>
+            <i style="background:${CORES[idx]}"></i>${ui.esc(l.nome)}
+            <b>${nu(l.valor_estoque / total * 100, 1)}%</b></div>`).join('')}
+          </div>
+        </div>
+      </div>
+      <div class="card"><h3>Resultado por estabelecimento</h3>
+        <div class="rolagem"><table>
+          <thead><tr><th>Estabelecimento</th><th class="r">Produtos</th>
+            <th class="r">% Estoque</th><th class="r">Estoque a custo</th>
+            <th class="r">Excesso parado</th><th class="r">Rupturas</th>
+            <th class="r">Estoque negativo</th><th class="r">Compra sugerida</th>
+            <th></th></tr></thead>
+          <tbody>${A.porLoja.map((l) => `<tr><td>${ui.esc(l.nome)}</td>
+            <td class="r">${nu(l.produtos)}</td>
+            <td class="r">${nu(l.valor_estoque / total * 100, 1)}%</td>
+            <td class="r">${brl(l.valor_estoque)}</td>
+            <td class="r">${brl(l.excesso_valor)}</td>
+            <td class="r">${nu(l.rupturas)}</td>
+            <td class="r neg">${nu(l.estoque_negativo)}</td>
+            <td class="r">${brl(l.compra_valor)}</td>
+            <td><div class="barra"><i style="width:${
+              Math.round(l.compra_valor / maxCompra * 100)}%"></i></div></td>
+            </tr>`).join('')}</tbody>
+          <tfoot><tr><td>Total</td><td class="r">${nu(k.produtos)}*</td>
+            <td class="r">100,0%</td><td class="r">${brl(total)}</td>
+            <td class="r">${brl(tot('excesso_valor'))}</td>
+            <td class="r">${nu(tot('rupturas'))}</td>
+            <td class="r neg">${nu(tot('estoque_negativo'))}</td>
+            <td class="r">${brl(tot('compra_valor'))}</td><td></td></tr></tfoot>
+        </table></div>
+        <p class="mut">* produtos distintos nas 4 lojas. Estoque negativo:
+          quantidade de produtos com estoque abaixo de zero na loja.</p>
+      </div>
+    </section>`;
+  }
+
   function desenhar() {
     const L = listas();
     raiz.innerHTML = `
@@ -342,6 +434,7 @@ export async function render(raiz, ctx) {
           <div class="v">${brl(k.transfValor)}</div>
           <div class="s">${nu(k.transfItens)} transferências sugeridas</div></div>
       </section>
+      ${graficos()}
       <div class="filtros">
         <label>Loja <select id="dash-loja">
           <option value="">Todas as lojas</option>
