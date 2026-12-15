@@ -3,7 +3,7 @@
 // Sugestão de Compras/Transferências.
 import { sb, listar } from '../api.js?v=20261205g';
 import * as ui from '../ui.js?v=20261205g';
-import { coletarSemVenda, montarHtmlSemVenda } from './sem-venda.js?v=20261215a';
+import { coletarSemVenda, montarHtmlSemVenda } from './sem-venda.js?v=20261215b';
 
 // ------------------------------------------- paginação (sem teto de 60 mil)
 async function paginar(montar, teto = 500000) {
