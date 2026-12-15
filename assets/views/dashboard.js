@@ -424,6 +424,7 @@ export async function render(raiz, ctx) {
     ['ruptura-transf', 'Top 20 Rupturas para Transferir'],
     ['ruptura-compra', 'Top 20 Rupturas para Comprar'],
     ['top-vendas', 'TOP 30 Vendas'],
+    ['curva-a-venda', 'Curva A Venda'],
   ];
   const daLoja = (i) => (!lojaFiltro || i.loja_id === lojaFiltro)
     && (!categoriaFiltro || i.categoria === categoriaFiltro);
@@ -444,6 +445,25 @@ export async function render(raiz, ctx) {
         a2.qtd += t.qtd; a2.valor += t.valor;
       }
       return [...agg.values()].sort((x, y) => y.valor - x.valor).slice(0, 30);
+    })(),
+    'curva-a-venda': (() => {
+      const agg = new Map();
+      for (const t of A.topVendas.filter(daLoja)) {
+        if (!agg.has(t.produto_id)) agg.set(t.produto_id, { ...t, qtd: 0, valor: 0 });
+        const a2 = agg.get(t.produto_id);
+        a2.qtd += t.qtd; a2.valor += t.valor;
+      }
+      const ord = [...agg.values()].filter((i) => i.valor > 0)
+        .sort((x, y) => y.valor - x.valor);
+      const total = ord.reduce((s2, i) => s2 + i.valor, 0);
+      const saida = [];
+      let acum = 0;
+      for (const i of ord) {
+        acum += i.valor;
+        saida.push({ ...i, acum_pct: total ? acum / total * 100 : 0 });
+        if (acum >= total * 0.8) break;
+      }
+      return saida;
     })(),
   });
 
@@ -510,15 +530,16 @@ export async function render(raiz, ctx) {
             <td class="r pos">${nu(i.recebido, 3)}</td>
             <td class="r">${brl(i.valor_recebido)}</td></tr>`));
     }
-    if (aba === 'top-vendas') {
-      const lista = L['top-vendas'];
+    if (aba === 'top-vendas' || aba === 'curva-a-venda') {
+      const lista = L[aba];
+      const ehCurva = aba === 'curva-a-venda';
       const lojaNome = lojaFiltro
         ? (LOJAS.find(([id]) => id === lojaFiltro)?.[1] || '').toUpperCase()
         : 'TODAS AS LOJAS';
       const medalha = (n) => (n === 1 ? '#f5b301' : n === 2 ? '#9aa5b1' : n === 3 ? '#c05621' : '#6b7280');
       return `<div style="background:linear-gradient(180deg,#bfe3fb,#e8f6ff);border-radius:16px;padding:22px 18px">
         <div style="text-align:center">
-          <div style="font-size:34px;font-weight:900;color:#0b2a4a;letter-spacing:.5px">TOP 30 DE VENDAS</div>
+          <div style="font-size:34px;font-weight:900;color:#0b2a4a;letter-spacing:.5px">${ehCurva ? 'CURVA A DE VENDAS' : 'TOP 30 DE VENDAS'}</div>
           <div style="display:inline-block;background:#0b3d91;color:#fff;font-weight:800;font-size:19px;
             padding:6px 34px;border-radius:999px;margin:6px 0">— ${ui.esc(lojaNome)} —</div>
           <div style="color:#0b3d91;font-weight:700;font-size:16px">NOVEMBRO DE 2026</div>
@@ -528,7 +549,8 @@ export async function render(raiz, ctx) {
           <thead><tr style="background:#0b3d91;color:#fff">
             <th style="padding:10px;text-align:left">#</th><th style="padding:10px;text-align:left">PRODUTO</th>
             <th style="padding:10px">SEÇÃO</th><th style="padding:10px;text-align:right">QTDE</th>
-            <th style="padding:10px;text-align:right">VENDA R$</th></tr></thead>
+            ${ehCurva ? '<th style="padding:10px;text-align:right">% ACUMULADO</th>' : ''}
+            <th style="padding:10px;text-align:right">VENDA</th></tr></thead>
           <tbody>${lista.map((i, n) => `<tr style="background:${n % 2 ? '#dbeafe' : '#fff'}">
             <td style="padding:8px 10px"><span style="display:inline-block;min-width:26px;text-align:center;
               background:${medalha(n + 1)};color:#fff;font-weight:800;border-radius:999px;padding:2px 6px">${n + 1}</span></td>
@@ -536,9 +558,12 @@ export async function render(raiz, ctx) {
             <td style="padding:8px 10px;text-align:center"><span style="background:#bfdbfe;color:#0b3d91;
               font-weight:700;border-radius:999px;padding:3px 14px;font-size:12px">${ui.esc(i.categoria)}</span></td>
             <td style="padding:8px 10px;text-align:right;font-weight:700">${nu(i.qtd, 1)}</td>
-            <td style="padding:8px 10px;text-align:right;font-weight:800">${nu(i.valor, 2)}</td></tr>`).join('')}
+            ${ehCurva ? `<td style="padding:8px 10px;text-align:right">${nu(i.acum_pct, 1)}%</td>` : ''}
+            <td style="padding:8px 10px;text-align:right;font-weight:800">R$ ${nu(i.valor, 2)}</td></tr>`).join('')}
           </tbody></table></div>
-        <p class="mut" style="margin:12px 2px 0">Base: vendas de novembro/2026, último mês completo com valor
+        <p class="mut" style="margin:12px 2px 0">${ehCurva
+          ? `${nu(lista.length)} itens concentram 80% do valor de venda (${brl(lista.reduce((s2, i) => s2 + i.valor, 0))}). `
+          : ''}Base: vendas de novembro/2026, último mês completo com valor
           (dezembro ainda parcial, sem valor de venda carregado). Respeita os filtros de Loja e Categoria acima.</p>
       </div>`;
     }
