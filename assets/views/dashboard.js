@@ -82,10 +82,25 @@ function analisar(ppe, produtos, categorias, vendas) {
   const cat = new Map(categorias.map((c) => [c.id,
     (c.descricao || 'SEM CATEGORIA').trim().toUpperCase()]));
   const vendaQtd = new Map();
+  const topMap = new Map();
   for (const v of vendas) {
     const k = `${v.loja_id}|${v.produto_id}`;
     vendaQtd.set(k, (vendaQtd.get(k) || 0) + num(v.quantidade));
+    if (v.mes === 11) { // último mês completo com valor de venda
+      if (!topMap.has(k)) {
+        topMap.set(k, { loja_id: v.loja_id, produto_id: v.produto_id, qtd: 0, valor: 0 });
+      }
+      const t = topMap.get(k);
+      t.qtd += num(v.quantidade);
+      t.valor += num(v.valor_venda);
+    }
   }
+  const topVendas = [...topMap.values()].map((t) => {
+    const p = prod.get(t.produto_id);
+    if (!p) return null;
+    return { ...t, sku: String(p.sku), descricao: (p.descricao || '').trim(),
+      categoria: cat.get(p.categoria_id) || 'SEM CATEGORIA' };
+  }).filter(Boolean);
   const itens = [];
   for (const r of ppe) {
     const p = prod.get(r.produto_id);
@@ -208,7 +223,7 @@ function analisar(ppe, produtos, categorias, vendas) {
     };
   });
   return {
-    itens, transferencias, precoZero, precoCusto, compra, rupturaTransf, porLoja,
+    itens, transferencias, precoZero, precoCusto, compra, rupturaTransf, porLoja, topVendas,
     kpis: {
       produtos: new Set(itens.map((i) => i.produto_id)).size,
       vinculos: itens.length,
@@ -360,7 +375,7 @@ export function preCarregar() {
       (n) => avisarProgresso(`produtos ${nu(n)} registros`), 2);
     const categorias = await buscarTudo('arm_categorias', 'id,descricao', null, null, 1);
     const vendas = await buscarTudo('produto_vendas_mensais',
-      'id,loja_id,produto_id,quantidade',
+      'id,loja_id,produto_id,quantidade,valor_venda,mes',
       (q) => q.eq('ano', 2026).in('mes', [9, 10, 11]),
       (n) => avisarProgresso(`vendas set–nov ${nu(n)} registros`), 2);
     carregadoEm = new Date();
@@ -408,6 +423,7 @@ export async function render(raiz, ctx) {
     ['excesso-transf', 'Top 20 Excessos para Transferir'],
     ['ruptura-transf', 'Top 20 Rupturas para Transferir'],
     ['ruptura-compra', 'Top 20 Rupturas para Comprar'],
+    ['top-vendas', 'TOP 30 Vendas'],
   ];
   const daLoja = (i) => (!lojaFiltro || i.loja_id === lojaFiltro)
     && (!categoriaFiltro || i.categoria === categoriaFiltro);
@@ -420,6 +436,15 @@ export async function render(raiz, ctx) {
         && (!categoriaFiltro || t.categoria === categoriaFiltro)).slice(0, 20),
     'ruptura-transf': A.rupturaTransf.filter(daLoja).slice(0, 20),
     'ruptura-compra': A.compra.filter(daLoja).slice(0, 20),
+    'top-vendas': (() => {
+      const agg = new Map();
+      for (const t of A.topVendas.filter(daLoja)) {
+        if (!agg.has(t.produto_id)) agg.set(t.produto_id, { ...t, qtd: 0, valor: 0 });
+        const a2 = agg.get(t.produto_id);
+        a2.qtd += t.qtd; a2.valor += t.valor;
+      }
+      return [...agg.values()].sort((x, y) => y.valor - x.valor).slice(0, 30);
+    })(),
   });
 
   function conteudoAba(L) {
@@ -484,6 +509,38 @@ export async function render(raiz, ctx) {
             <td class="r">${nu(i.necessidade, 3)}</td>
             <td class="r pos">${nu(i.recebido, 3)}</td>
             <td class="r">${brl(i.valor_recebido)}</td></tr>`));
+    }
+    if (aba === 'top-vendas') {
+      const lista = L['top-vendas'];
+      const lojaNome = lojaFiltro
+        ? (LOJAS.find(([id]) => id === lojaFiltro)?.[1] || '').toUpperCase()
+        : 'TODAS AS LOJAS';
+      const medalha = (n) => (n === 1 ? '#f5b301' : n === 2 ? '#9aa5b1' : n === 3 ? '#c05621' : '#6b7280');
+      return `<div style="background:linear-gradient(180deg,#bfe3fb,#e8f6ff);border-radius:16px;padding:22px 18px">
+        <div style="text-align:center">
+          <div style="font-size:34px;font-weight:900;color:#0b2a4a;letter-spacing:.5px">TOP 30 DE VENDAS</div>
+          <div style="display:inline-block;background:#0b3d91;color:#fff;font-weight:800;font-size:19px;
+            padding:6px 34px;border-radius:999px;margin:6px 0">— ${ui.esc(lojaNome)} —</div>
+          <div style="color:#0b3d91;font-weight:700;font-size:16px">NOVEMBRO DE 2026</div>
+        </div>
+        <div class="rolagem"><table style="width:100%;border-collapse:separate;border-spacing:0;margin-top:16px;
+          background:#fff;border-radius:14px;overflow:hidden">
+          <thead><tr style="background:#0b3d91;color:#fff">
+            <th style="padding:10px;text-align:left">#</th><th style="padding:10px;text-align:left">PRODUTO</th>
+            <th style="padding:10px">SEÇÃO</th><th style="padding:10px;text-align:right">QTDE</th>
+            <th style="padding:10px;text-align:right">VENDA R$</th></tr></thead>
+          <tbody>${lista.map((i, n) => `<tr style="background:${n % 2 ? '#dbeafe' : '#fff'}">
+            <td style="padding:8px 10px"><span style="display:inline-block;min-width:26px;text-align:center;
+              background:${medalha(n + 1)};color:#fff;font-weight:800;border-radius:999px;padding:2px 6px">${n + 1}</span></td>
+            <td style="padding:8px 10px;font-weight:600">${ui.esc(i.sku)} - ${ui.esc(i.descricao)}</td>
+            <td style="padding:8px 10px;text-align:center"><span style="background:#bfdbfe;color:#0b3d91;
+              font-weight:700;border-radius:999px;padding:3px 14px;font-size:12px">${ui.esc(i.categoria)}</span></td>
+            <td style="padding:8px 10px;text-align:right;font-weight:700">${nu(i.qtd, 1)}</td>
+            <td style="padding:8px 10px;text-align:right;font-weight:800">${nu(i.valor, 2)}</td></tr>`).join('')}
+          </tbody></table></div>
+        <p class="mut" style="margin:12px 2px 0">Base: vendas de novembro/2026, último mês completo com valor
+          (dezembro ainda parcial, sem valor de venda carregado). Respeita os filtros de Loja e Categoria acima.</p>
+      </div>`;
     }
     return `<p class="mut">Rupturas de alto giro (cobertura &lt; 5 dias, maior venda média diária primeiro) sem transferência
       suficiente: compra sugerida até 5 dias de cobertura.</p>` + tabela(
