@@ -266,7 +266,67 @@ const CSS = `
   background:linear-gradient(90deg,#2563eb,#7c3aed)}
 .dash tfoot td{font-weight:800;border-top:2px solid var(--line)}
 .dash .metodologia{color:var(--mut);font-size:12px;margin-top:14px;line-height:1.6}
+.dash .topo{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:12px}
+.dash .btn{border:1px solid var(--line);background:#fff;border-radius:8px;padding:7px 12px;cursor:pointer;font-weight:600;color:#1d4ed8;margin-left:6px}
+.dash .btn:hover{background:#eff6ff}
+.dash .g2{grid-template-columns:repeat(auto-fit,minmax(360px,1fr));margin-bottom:16px}
+.dash .ins{background:linear-gradient(135deg,#eff6ff,#f5f3ff);border-color:#c7d2fe;margin-bottom:16px}
+.dash .ins ul{margin:0;padding-left:18px;line-height:1.75;font-size:13.5px}
+.dash .hbr{display:grid;grid-template-columns:minmax(110px,170px) 1fr minmax(120px,auto);gap:10px;align-items:center;margin:7px 0;font-size:12.5px}
+.dash .hbr .rot{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.dash .hbr .tr{height:16px;background:var(--track);border-radius:6px;overflow:hidden;display:flex}
+.dash .hbr .tr i{display:block;height:100%}
+.dash .hbr .tr i b{display:block;height:100%;background:#f59e0b}
+.dash .hbr .val{text-align:right;color:var(--mut);font-size:12px}
+.dash .leg{display:flex;gap:14px;flex-wrap:wrap;font-size:12px;color:var(--mut);margin-bottom:6px}
+.dash .leg i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:5px}
 `;
+
+const pct = (a, b) => (b > 0 ? `${nu((a / b) * 100, 1)}%` : '—');
+const FAIXAS = [['Ruptura < 5 d', '#dc2626'], ['5–15 d', '#16a34a'], ['15–30 d', '#22c55e'],
+  ['30–45 d', '#84cc16'], ['45–90 d', '#f59e0b'], ['90–180 d', '#ea580c'],
+  ['> 180 d', '#b91c1c'], ['Sem giro / fora do giro', '#64748b']];
+function extras(A) {
+  const faixas = FAIXAS.map(([nome, cor]) => ({ nome, cor, valor: 0, itens: 0 }));
+  const comp = A.porLoja.map(() => ({ ruptura: 0, saudavel: 0, excesso: 0, semgiro: 0 }));
+  const ix = new Map(A.porLoja.map((l, n) => [l.id, n]));
+  const cats = new Map();
+  let cmv = 0, valGiro = 0, itensGiro = 0;
+  const ord = [];
+  for (const i of A.itens) {
+    const giro = !i.excl_giro && i.media > 0 && i.cobertura != null;
+    if (giro) itensGiro += 1;
+    if (i.valor_estoque <= 0) continue;
+    ord.push(i);
+    let f = 7;
+    if (giro) {
+      const c = i.cobertura;
+      f = c < 5 ? 0 : c < 15 ? 1 : c < 30 ? 2 : c < 45 ? 3 : c < 90 ? 4 : c < 180 ? 5 : 6;
+      cmv += i.media * i.custo; valGiro += i.valor_estoque;
+    }
+    faixas[f].valor += i.valor_estoque; faixas[f].itens += 1;
+    const cp = comp[ix.get(i.loja_id)];
+    if (cp) cp[f === 0 ? 'ruptura' : f <= 3 ? 'saudavel' : f <= 6 ? 'excesso' : 'semgiro'] += i.valor_estoque;
+    const ct = cats.get(i.categoria) || { nome: i.categoria, valor: 0, excesso: 0 };
+    ct.valor += i.valor_estoque;
+    if (f >= 4 && f <= 6) ct.excesso += Math.max(i.estoque - i.media * 45, 0) * i.custo;
+    cats.set(i.categoria, ct);
+  }
+  ord.sort((a, b) => b.valor_estoque - a.valor_estoque);
+  const total = ord.reduce((s2, i) => s2 + i.valor_estoque, 0) || 1;
+  const abc = [{ n: 'A', itens: 0, valor: 0 }, { n: 'B', itens: 0, valor: 0 }, { n: 'C', itens: 0, valor: 0 }];
+  let ac = 0;
+  for (const i of ord) {
+    const c = ac / total < 0.8 ? 0 : ac / total < 0.95 ? 1 : 2;
+    abc[c].itens += 1; abc[c].valor += i.valor_estoque; ac += i.valor_estoque;
+  }
+  const catsTodas = [...cats.values()];
+  return { faixas, comp, abc, total, itensGiro, nOrd: ord.length, cmv, catsTodas,
+    cats: [...catsTodas].sort((a, b) => b.valor - a.valor).slice(0, 10),
+    cobMedia: cmv > 0 ? valGiro / cmv : null };
+}
+const hbr = (rot, trilho, val) => `<div class="hbr"><span class="rot" title="${ui.esc(rot)}">${ui.esc(rot)}</span>
+  <div class="tr">${trilho}</div><span class="val">${val}</span></div>`;
 
 function tabela(cabecalhos, linhas) {
   if (!linhas.length) return '<p class="mut">Nenhum item nesta lista.</p>';
@@ -281,6 +341,8 @@ const tdProduto = (i) => `<td><span class="sku">${ui.esc(i.sku)}</span><br>
 // trocar de menu, e o resultado fica guardado para voltar ao Dashboard
 // sem carregar de novo.
 let cargaDashboard = null;
+let carregadoEm = null;
+export function recarregar() { cargaDashboard = null; progressoDashboard = ''; }
 let progressoDashboard = '';
 const ouvintesProgresso = new Set();
 function avisarProgresso(texto) {
@@ -301,6 +363,7 @@ export function preCarregar() {
       'id,loja_id,produto_id,quantidade',
       (q) => q.eq('ano', 2026).in('mes', [9, 10, 11]),
       (n) => avisarProgresso(`vendas set–nov ${nu(n)} registros`), 2);
+    carregadoEm = new Date();
     return { ppe, produtos, categorias, vendas };
   })();
   cargaDashboard.catch(() => { cargaDashboard = null; });
@@ -334,6 +397,7 @@ export async function render(raiz, ctx) {
   if (ctx.ativo && !ctx.ativo()) return;
   const A = analisar(ppe, produtos, categorias, vendas);
   const k = A.kpis;
+  const X = extras(A);
   let lojaFiltro = '';
   let categoriaFiltro = '';
   let aba = 'preco-zero';
@@ -497,11 +561,75 @@ export async function render(raiz, ctx) {
     </section>`;
   }
 
+  function topo() {
+    const quando = carregadoEm ? carregadoEm.toLocaleString('pt-BR') : '—';
+    return `<div class="topo"><span class="mut">Base: vendas set–nov/2026 (91 dias) ·
+      atualizado em ${quando}</span><span>
+      <button type="button" class="btn" id="dash-atualizar">Atualizar dados</button>
+      <button type="button" class="btn" id="dash-csv">Exportar lista (CSV)</button></span></div>`;
+  }
+
+  function insights() {
+    const lMaior = [...A.porLoja].sort((a, b) => b.excesso_valor - a.excesso_valor)[0];
+    const cMaior = [...X.catsTodas].sort((a, b) => b.excesso - a.excesso)[0];
+    const neg = A.porLoja.reduce((s2, l) => s2 + l.estoque_negativo, 0);
+    const a = X.abc[0];
+    const it = [
+      `<b>${pct(k.excessoValor, k.valor_estoque)}</b> do estoque (${brl(k.excessoValor)}) está acima de 45 dias de cobertura;
+        maior concentração em <b>${ui.esc(lMaior.nome)}</b> (${brl(lMaior.excesso_valor)}).`,
+      cMaior ? `Categoria com mais excesso: <b>${ui.esc(cMaior.nome)}</b> — ${brl(cMaior.excesso)}
+        (${pct(cMaior.excesso, cMaior.valor)} do estoque dela).` : '',
+      `<b>${nu(k.rupturaItens)}</b> itens de giro em ruptura: transferências entre lojas resolvem ${brl(k.transfValor)}
+        e a compra sugerida restante é ${brl(k.compraValor)}.`,
+      `<b>${nu(neg)}</b> produtos com estoque negativo nas lojas — revisar entradas e inventário.`,
+      `<b>${nu(A.precoZero.length)}</b> itens sem preço de venda e <b>${nu(A.precoCusto.length)}</b> vendendo no custo ou abaixo.`,
+      `Curva ABC: <b>${nu(a.itens)}</b> itens (${pct(a.itens, X.nOrd)}) concentram 80% do valor em estoque.`,
+      X.cobMedia == null ? '' : `Cobertura média dos itens com giro: <b>${nu(X.cobMedia)} dias</b>.`,
+    ].filter(Boolean);
+    return `<section class="card ins"><h3>Destaques da análise</h3><ul>${it.map((t) => `<li>${t}</li>`).join('')}</ul></section>`;
+  }
+
+  function painel() {
+    const maxF = Math.max(...X.faixas.map((f) => f.valor), 1);
+    const faixas = X.faixas.map((f) => hbr(f.nome,
+      `<i style="width:${f.valor / maxF * 100}%;background:${f.cor}"></i>`,
+      `${brl(f.valor)} · ${pct(f.valor, X.total)} · ${nu(f.itens)} it.`)).join('');
+    const CC = [['ruptura', '#dc2626', 'Ruptura'], ['saudavel', '#16a34a', 'Saudável (5–45 d)'],
+      ['excesso', '#f59e0b', 'Excesso (> 45 d)'], ['semgiro', '#64748b', 'Sem giro']];
+    const lojas = A.porLoja.map((l, n) => {
+      const c = X.comp[n];
+      const t = CC.reduce((s2, [id]) => s2 + c[id], 0) || 1;
+      return hbr(l.nome, CC.map(([id, cor]) => `<i style="width:${c[id] / t * 100}%;background:${cor}"
+        title="${ui.esc(id)}: ${brl(c[id])}"></i>`).join(''), `excesso ${pct(c.excesso, t)}`);
+    }).join('');
+    const maxC = Math.max(...X.cats.map((c) => c.valor), 1);
+    const cats = X.cats.map((c) => hbr(c.nome,
+      `<i style="width:${c.valor / maxC * 100}%;background:#93c5fd"><b style="width:${
+        c.valor > 0 ? c.excesso / c.valor * 100 : 0}%"></b></i>`,
+      `${brl(c.valor)} · ${pct(c.excesso, c.valor)} exc.`)).join('');
+    const abc = X.abc.map((c) => hbr(`Classe ${c.n}`,
+      `<i style="width:${c.valor / X.total * 100}%;background:${['#2563eb', '#7c3aed', '#94a3b8'][X.abc.indexOf(c)]}"></i>`,
+      `${pct(c.valor, X.total)} do valor · ${nu(c.itens)} it.`)).join('');
+    return `<section class="grid g2">
+      <div class="card"><h3>Estoque a custo por faixa de cobertura</h3>${faixas}
+        <p class="mut">Valor em estoque a custo agrupado pelos dias de cobertura (estoque ÷ venda média diária).</p></div>
+      <div class="card"><h3>Saúde do estoque por loja</h3>
+        <div class="leg">${CC.map(([, cor, nome]) => `<span><i style="background:${cor}"></i>${nome}</span>`).join('')}</div>
+        ${lojas}<p class="mut">Participação de cada situação no valor em estoque da loja.</p></div>
+      <div class="card"><h3>Top 10 categorias por valor em estoque</h3>
+        <div class="leg"><span><i style="background:#93c5fd"></i>Estoque</span><span><i style="background:#f59e0b"></i>Parte em excesso</span></div>
+        ${cats}</div>
+      <div class="card"><h3>Curva ABC do estoque</h3>${abc}
+        <p class="mut">A: até 80% do valor · B: até 95% · C: restante. Itens com estoque positivo.</p></div>
+    </section>`;
+  }
+
   function desenhar() {
     const L = listas();
     raiz.innerHTML = `
     <style>${CSS}</style>
     <div class="dash">
+      ${topo()}
       <section class="grid kpis">
         <div class="card kpi"><div class="l">Produtos analisados</div>
           <div class="v">${nu(k.produtos)}</div>
@@ -511,18 +639,26 @@ export async function render(raiz, ctx) {
           <div class="s">${nu(k.estoque_un)} unidades em estoque</div></div>
         <div class="card kpi"><div class="l">Excesso &gt; 45 dias</div>
           <div class="v">${nu(k.excessoItens)} itens</div>
-          <div class="s">${brl(k.excessoValor)} parados acima de 45 dias</div></div>
+          <div class="s">${brl(k.excessoValor)} (${pct(k.excessoValor, k.valor_estoque)} do estoque) acima de 45 dias</div></div>
         <div class="card kpi"><div class="l">Ruptura &lt; 5 dias</div>
           <div class="v">${nu(k.rupturaItens)} itens</div>
-          <div class="s">com giro e cobertura abaixo de 5 dias</div></div>
+          <div class="s">${pct(k.rupturaItens, X.itensGiro)} dos ${nu(X.itensGiro)} itens com giro</div></div>
         <div class="card kpi"><div class="l">Compra sugerida</div>
           <div class="v">${brl(k.compraValor)}</div>
           <div class="s">${nu(k.compraItens)} itens até 5 dias de cobertura</div></div>
         <div class="card kpi"><div class="l">Transferível entre lojas</div>
           <div class="v">${brl(k.transfValor)}</div>
           <div class="s">${nu(k.transfItens)} transferências sugeridas</div></div>
+        <div class="card kpi"><div class="l">Cobertura média</div>
+          <div class="v">${X.cobMedia == null ? '—' : `${nu(X.cobMedia)} dias`}</div>
+          <div class="s">venda diária a custo ${brl(X.cmv)}</div></div>
+        <div class="card kpi"><div class="l">Preço a corrigir</div>
+          <div class="v">${nu(A.precoZero.length + A.precoCusto.length)} itens</div>
+          <div class="s">${nu(A.precoZero.length)} sem preço · ${nu(A.precoCusto.length)} ≤ custo</div></div>
       </section>
+      ${insights()}
       ${graficos()}
+      ${painel()}
       <div class="filtros">
         <label>Loja <select id="dash-loja">
           <option value="">Todas as lojas</option>
@@ -540,7 +676,7 @@ export async function render(raiz, ctx) {
           class="aba ${id === aba ? 'ativa' : ''}" data-aba="${id}">${ui.esc(rotulo)}
           <span class="n">${nu(L[id].length)}</span></button>`).join('')}
       </nav>
-      <section class="card">${conteudoAba(L)}</section>
+      <section class="card lista">${conteudoAba(L)}</section>
       <p class="metodologia">Metodologia: venda média diária = quantidade vendida
         set+out+nov/2026 ÷ 91 dias; cobertura = estoque ÷ média diária; excesso
         acima de 45 dias; ruptura abaixo de 5 dias; compra sugerida até 5 dias;
@@ -556,6 +692,21 @@ export async function render(raiz, ctx) {
     raiz.querySelector('#dash-categoria').addEventListener('change', (e) => {
       categoriaFiltro = e.target.value;
       desenhar();
+    });
+    raiz.querySelector('#dash-atualizar').addEventListener('click', () => {
+      recarregar();
+      render(raiz, ctx);
+    });
+    raiz.querySelector('#dash-csv').addEventListener('click', () => {
+      const tb = raiz.querySelector('section.lista table');
+      if (!tb) { ui.toast('Esta lista está vazia.'); return; }
+      const csv = [...tb.rows].map((r) => [...r.cells].map((c) => `"${c.innerText
+        .replace(/\s*\n\s*/g, ' ').replace(/"/g, '""').trim()}"`).join(';')).join('\r\n');
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(new Blob(['\ufeff' + csv], { type: 'text/csv;charset=utf-8' }));
+      a.download = `dashboard-${aba}-${new Date().toISOString().slice(0, 10)}.csv`;
+      a.click();
+      URL.revokeObjectURL(a.href);
     });
     for (const b of raiz.querySelectorAll('.aba')) {
       b.addEventListener('click', () => { aba = b.dataset.aba; desenhar(); });
