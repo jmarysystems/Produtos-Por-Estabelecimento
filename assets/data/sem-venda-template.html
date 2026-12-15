@@ -1,0 +1,65 @@
+<!DOCTYPE html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Produtos Sem Venda — Produtos por Estabelecimento | Claeck Supermercados</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<style>
+*{box-sizing:border-box}body{margin:0;font-family:Segoe UI,Arial,sans-serif;background:#f1f5f9;color:#0f172a}
+header{background:linear-gradient(135deg,#0f172a,#1e3a8a);color:#fff;padding:20px 28px}header h1{margin:0;font-size:22px}header p{margin:4px 0 0;opacity:.8;font-size:13px}
+nav{display:flex;gap:4px;padding:0 20px;background:#fff;border-bottom:1px solid #e2e8f0;position:sticky;top:0;z-index:5;overflow-x:auto}
+nav button{border:0;background:none;padding:14px 18px;font-size:14px;font-weight:600;color:#64748b;cursor:pointer;border-bottom:3px solid transparent;white-space:nowrap}nav button.on{color:#1d4ed8;border-color:#1d4ed8}
+main{padding:20px;max-width:1400px;margin:auto}.tab{display:none}.tab.on{display:block}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px;margin-bottom:16px}
+.kpi{background:#fff;border-radius:10px;padding:14px;box-shadow:0 1px 3px #0001}.kpi b{display:block;font-size:22px;margin-top:4px}.kpi span{font-size:12px;color:#64748b}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(380px,1fr));gap:14px;margin-bottom:16px}
+.card{background:#fff;border-radius:10px;padding:16px;box-shadow:0 1px 3px #0001;overflow-x:auto}.card h3{margin:0 0 10px;font-size:15px}.cv{position:relative;height:290px}
+table{border-collapse:collapse;width:100%;font-size:12.5px}th,td{padding:7px 8px;border-bottom:1px solid #e2e8f0;text-align:right;white-space:nowrap}th{background:#f8fafc;color:#475569;position:sticky;top:0}td:nth-child(-n+4),th:nth-child(-n+4){text-align:left}
+.note{background:#fffbeb;border:1px solid #fde68a;border-radius:10px;padding:12px 16px;font-size:12.5px;line-height:1.6;margin-bottom:16px}.ins{background:#eff6ff;border:1px solid #bfdbfe;border-radius:10px;padding:12px 16px;font-size:13.5px;line-height:1.7;margin-bottom:16px}
+.bar{display:flex;gap:8px;align-items:center;margin-bottom:14px;flex-wrap:wrap}.bar button,.bar select{padding:8px 14px;border:1px solid #cbd5e1;background:#fff;border-radius:8px;cursor:pointer;font-size:13px}.bar button.on{background:#1d4ed8;color:#fff;border-color:#1d4ed8}
+.hi{color:#b91c1c;font-weight:600}.ok{color:#15803d;font-weight:600}
+</style></head><body>
+<header><h1>Produtos Sem Venda · Super Relatório</h1><p>Claeck Supermercado · 4 lojas · dados do Supabase · gerado em {{GERADO}}</p></header>
+<nav id="nav"><button data-t="geral" class="on">Análise geral</button><button data-t="lojas">Por loja</button><button data-t="cats">Por categoria</button><button data-t="estoque">Maior valor em estoque</button><button data-t="parados">Parados + margem alta</button></nav>
+<main>
+<div class="note"><b>Como ler:</b> venda, lucro e margem praticada referem-se aos 3 últimos meses completos (<b>{{PER}}</b>). <b>{{atual}}</b> (mês corrente) traz só quantidade, conforme a última sincronização das vendas, e aparece marcado com *. <b>Dias sem venda</b> é estimado pela base mensal (mínimo, até {{ATE}}; “≥{{DIASANO}}” = nenhuma venda em {{ANO}}). Valor de estoque a <b>custo de reposição</b>. <b>Margem de tabela</b> = (preço online − custo)/preço; <b>margem alta ≥ 40%</b>. <b>Parado</b> = ≥ 45 dias sem venda.</div>
+<section id="geral" class="tab on"></section><section id="lojas" class="tab"></section><section id="cats" class="tab"></section><section id="estoque" class="tab"></section><section id="parados" class="tab"></section>
+</main>
+<script>
+const D=/*__DADOS__*/null,{L,C,E,P}=D;
+const R=n=>'R$ '+Math.round(n).toLocaleString('pt-BR'),N=n=>Math.round(n).toLocaleString('pt-BR'),pc=n=>n==null?'–':n.toFixed(1).replace('.',',')+'%',S=(a,f)=>a.reduce((s,x)=>s+f(x),0);
+const nm=l=>l[1].replace('LOJA ','L').replace(' - ',' · '),col=['#2563eb','#16a34a','#f59e0b','#dc2626'],ch={},$=id=>document.getElementById(id);
+const AG=['Vendeu em {{atual}}*','1–44 dias','45–106 dias','107–347 dias','Sem venda em {{ANO}}'],AC=['#16a34a','#84cc16','#f59e0b','#f97316','#dc2626'];
+const dd=d=>d==0?'vendeu em {{atual}}*':d>=D.meta.diasAno?'≥'+D.meta.diasAno+' (nenhuma em '+D.meta.ano+')':'≥'+d;
+const mk=(id,c)=>{if(ch[id])ch[id].destroy();ch[id]=new Chart($(id),c)};
+const kp=(a)=>'<div class="kpis">'+a.map(x=>`<div class="kpi"><span>${x[0]}</span><b>${x[1]}</b></div>`).join('')+'</div>';
+const cv=(id,t)=>`<div class="card"><h3>${t}</h3><div class="cv"><canvas id="${id}"></canvas></div></div>`;
+const opt=(x={})=>Object.assign({responsive:true,maintainAspectRatio:false,plugins:{legend:{position:'bottom'}}},x);
+const tbl=(rows,ref)=>'<table><tr><th>#</th><th>Loja</th><th>SKU</th><th>Produto</th><th>Categoria</th><th>Estoque</th><th>Custo</th><th>Preço</th><th>Valor estoque</th><th>Margem tabela</th><th>Margem real 3m</th><th>Qtd 3m</th><th>Qtd {{atual}}*</th><th>Dias s/ venda</th></tr>'+rows.map((r,i)=>`<tr><td>${i+1}</td><td>L${r[0]+1}</td><td>${r[1]}</td><td>${r[2]}</td><td>${r[3]}</td><td>${N(r[4])}</td><td>${r[5].toFixed(2).replace('.',',')}</td><td>${r[6].toFixed(2).replace('.',',')}</td><td><b>${R(r[12])}</b></td><td class="${r[7]>=40?'ok':''}">${pc(r[7])}</td><td>${pc(r[8])}</td><td>${r[9]==null?'–':N(r[9])}</td><td>${N(r[10])}</td><td class="${r[11]>=45?'hi':''}">${dd(r[11])}</td></tr>`).join('')+'</table>';
+function agg(l){const a=l<0?L:[L[l]],V=S(a,x=>x[2]+x[3]+x[4]),Lc=S(a,x=>x[5]),vc=S(a,x=>x[11]),p=S(a,x=>x[13]);return{a,V,Lc,vc,p,vp:S(a,x=>x[12]),sk:S(a,x=>x[10]),n45:S(a,x=>x[14]),a4:S(a,x=>x[19]),q12:S(a,x=>x[9]),cob:vc/((V-Lc)/D.meta.diasPer)}}
+function kpis(g){return kp([['Venda {{PER}}',R(g.V)],['Lucro {{PER}}',R(g.Lc)],['Margem praticada',pc(100*g.Lc/g.V)],['Estoque a custo',R(g.vc)],['Parado ≥45 dias',R(g.p)+' ('+pc(100*g.p/g.vc)+')'],['Sem venda em {{ANO}}',R(g.a4)],['Cobertura de estoque',Math.round(g.cob)+' dias'],['SKUs com estoque',N(g.sk)]])}
+const R_={
+geral(){const g=agg(-1);$('geral').innerHTML=kpis(g)+`<div class="ins"><b>Destaques:</b> as 4 lojas somam <b>${R(g.vc)}</b> em estoque a custo (<b>${R(g.vp)}</b> a preço de venda) para uma venda de <b>${R(g.V)}</b> em 3 meses — cobertura de ~${Math.round(g.cob)} dias. <b>${R(g.p)}</b> (${pc(100*g.p/g.vc)}) estão há 45+ dias sem venda, sendo <b>${R(g.a4)}</b> sem nenhuma venda em {{ANO}}. A margem praticada média é <b>${pc(100*g.Lc/g.V)}</b>.</div><div class="grid">${cv('g1','Venda mensal por loja (R$)')}${cv('g2','Quantidade vendida por mês ({{atual}}* parcial)')}${cv('g3','Estoque a custo × parado ≥45 dias (R$)')}${cv('g4','Estoque por tempo sem venda (R$ a custo)')}${cv('g5','Margem praticada 3m × margem de tabela do estoque (%)')}</div>`;
+const M=D.meta.m3,sc={y:{ticks:{callback:v=>v>=1e6?v/1e6+' mi':v/1e3+' mil'}}};
+mk('g1',{type:'bar',data:{labels:M,datasets:L.map((l,i)=>({label:nm(l),data:[l[2],l[3],l[4]],backgroundColor:col[i]}))},options:opt({scales:{x:{stacked:true},y:{stacked:true,ticks:sc.y.ticks}}})});
+mk('g2',{type:'line',data:{labels:[...M,D.meta.atual+'*'],datasets:L.map((l,i)=>({label:nm(l),data:[l[6],l[7],l[8],l[9]],borderColor:col[i],backgroundColor:col[i],tension:.3}))},options:opt()});
+mk('g3',{type:'bar',data:{labels:L.map(nm),datasets:[{label:'Estoque a custo',data:L.map(l=>l[11]),backgroundColor:'#2563eb'},{label:'Parado ≥45 dias',data:L.map(l=>l[13]),backgroundColor:'#dc2626'}]},options:opt({scales:sc})});
+mk('g4',{type:'doughnut',data:{labels:AG,datasets:[{data:[15,16,17,18,19].map(k=>S(L,l=>l[k])),backgroundColor:AC}]},options:opt()});
+mk('g5',{type:'bar',data:{labels:L.map(nm),datasets:[{label:'Margem praticada 3m',data:L.map(l=>+(100*l[5]/(l[2]+l[3]+l[4])).toFixed(1)),backgroundColor:'#16a34a'},{label:'Margem de tabela (estoque)',data:L.map(l=>+(100*(l[12]-l[11])/l[12]).toFixed(1)),backgroundColor:'#94a3b8'}]},options:opt({scales:{y:{beginAtZero:true,ticks:{callback:v=>v+'%'}}}})})},
+lojas(i=0){$('lojas').innerHTML='<div class="bar">'+L.map((l,k)=>`<button class="${k==i?'on':''}" onclick="R_.lojas(${k})">${nm(l)}</button>`).join('')+'</div>'+kpis(agg(i))+`<div class="grid">${cv('l1','Venda mensal (R$)')}${cv('l2','Estoque por tempo sem venda (R$ a custo)')}${cv('l3','Top categorias: estoque × parado ≥45 dias (R$)')}</div><div class="card"><h3>Maiores valores em estoque (top 15)</h3>${tbl(E.filter(r=>r[0]==i).slice(0,15))}</div><br><div class="card"><h3>Parados com margem alta (top 15)</h3>${tbl(P.filter(r=>r[0]==i).slice(0,15))}</div>`;
+const l=L[i];mk('l1',{type:'bar',data:{labels:D.meta.m3,datasets:[{label:'Venda',data:[l[2],l[3],l[4]],backgroundColor:col[i]}]},options:opt({plugins:{legend:{display:false}}})});
+mk('l2',{type:'doughnut',data:{labels:AG,datasets:[{data:[15,16,17,18,19].map(k=>l[k]),backgroundColor:AC}]},options:opt()});
+const c=C.filter(x=>x[1]==i&&x[0]!='OUTRAS').sort((a,b)=>b[2]-a[2]).slice(0,15);
+mk('l3',{type:'bar',data:{labels:c.map(x=>x[0]),datasets:[{label:'Estoque a custo',data:c.map(x=>x[2]),backgroundColor:'#2563eb'},{label:'Parado ≥45 dias',data:c.map(x=>x[3]),backgroundColor:'#dc2626'}]},options:opt({indexAxis:'y'})})},
+cats(f=-1){const m={};C.filter(x=>f<0||x[1]==f).forEach(x=>{const o=m[x[0]]=m[x[0]]||[0,0,0,0];o[0]+=x[2];o[1]+=x[3];o[2]+=x[4];o[3]+=x[5]});
+const r=Object.entries(m).sort((a,b)=>(a[0]=='OUTRAS')-(b[0]=='OUTRAS')||b[1][0]-a[1][0]);
+$('cats').innerHTML=`<div class="bar"><b>Loja:</b><select onchange="R_.cats(+this.value)"><option value="-1">Todas</option>${L.map((l,k)=>`<option value="${k}" ${k==f?'selected':''}>${nm(l)}</option>`).join('')}</select><span style="font-size:12px;color:#64748b">12 maiores categorias em estoque + “OUTRAS”</span></div><div class="grid">${cv('c1','Estoque a custo × parado ≥45 dias (R$)')}${cv('c2','Margem praticada {{PER}} (%)')}</div><div class="card"><table><tr><th>Categoria</th><th></th><th></th><th></th><th>Estoque a custo</th><th>Parado ≥45d</th><th>% parado</th><th>Venda 3m</th><th>Lucro 3m</th><th>Margem 3m</th><th>Cobertura (dias)</th></tr>${r.map(([k,v])=>`<tr><td>${k}</td><td></td><td></td><td></td><td>${R(v[0])}</td><td>${R(v[1])}</td><td class="${100*v[1]/v[0]>15?'hi':''}">${pc(100*v[1]/v[0])}</td><td>${R(v[2])}</td><td>${R(v[3])}</td><td>${pc(100*v[3]/v[2])}</td><td>${Math.round(v[0]/((v[2]-v[3])/D.meta.diasPer))}</td></tr>`).join('')}</table></div>`;
+const t=r.filter(x=>x[0]!='OUTRAS');
+mk('c1',{type:'bar',data:{labels:t.map(x=>x[0]),datasets:[{label:'Estoque a custo',data:t.map(x=>x[1][0]),backgroundColor:'#2563eb'},{label:'Parado ≥45 dias',data:t.map(x=>x[1][1]),backgroundColor:'#dc2626'}]},options:opt({indexAxis:'y'})});
+mk('c2',{type:'bar',data:{labels:t.map(x=>x[0]),datasets:[{label:'Margem praticada',data:t.map(x=>+(100*x[1][3]/x[1][2]).toFixed(1)),backgroundColor:'#16a34a'}]},options:opt({indexAxis:'y',plugins:{legend:{display:false}}})})},
+estoque(f=-1){const r=E.filter(x=>f<0||x[0]==f).sort((a,b)=>b[12]-a[12]).slice(0,30);
+$('estoque').innerHTML=fb('estoque',f)+`<div class="card"><h3>Ranking de produtos por valor em estoque (maior → menor)</h3><div class="cv" style="height:720px"><canvas id="e1"></canvas></div></div><br><div class="card">${tbl(r)}</div>`;
+mk('e1',{type:'bar',data:{labels:r.map(x=>x[2].slice(0,22)+' (L'+(x[0]+1)+')'),datasets:[{label:'Valor em estoque (custo)',data:r.map(x=>x[12]),backgroundColor:r.map(x=>col[x[0]])}]},options:opt({indexAxis:'y',plugins:{legend:{display:false}}})})},
+parados(f=-1){const r=P.filter(x=>f<0||x[0]==f).sort((a,b)=>b[11]-a[11]||b[12]-a[12]).slice(0,30);
+$('parados').innerHTML=fb('parados',f)+`<div class="ins">Produtos com estoque, <b>≥45 dias sem venda</b> e <b>margem de tabela ≥ 40%</b> (valor de estoque ≥ R$ 50), ordenados por dias sem venda e depois por valor. Margem alta é espaço para promoção/queima sem prejuízo: capital parado com folga de preço. Lista limitada aos 30 maiores por loja.</div><div class="card"><h3>Valor parado (custo) — maiores dias sem venda</h3><div class="cv" style="height:720px"><canvas id="p1"></canvas></div></div><br><div class="card">${tbl(r)}</div>`;
+mk('p1',{type:'bar',data:{labels:r.map(x=>x[2].slice(0,22)+' (L'+(x[0]+1)+')'),datasets:[{label:'Valor parado (custo)',data:r.map(x=>x[12]),backgroundColor:r.map(x=>col[x[0]])}]},options:opt({indexAxis:'y',plugins:{legend:{display:false}}})})}};
+function fb(t,f){return `<div class="bar"><b>Loja:</b><select onchange="R_.${t}(+this.value)"><option value="-1">Todas</option>${L.map((l,k)=>`<option value="${k}" ${k==f?'selected':''}>${nm(l)}</option>`).join('')}</select></div>`}
+const done={};document.querySelectorAll('#nav button').forEach(b=>b.onclick=()=>{document.querySelectorAll('#nav button,.tab').forEach(e=>e.classList.remove('on'));b.classList.add('on');$(b.dataset.t).classList.add('on');if(!done[b.dataset.t]){done[b.dataset.t]=1;R_[b.dataset.t]()}});
+done.geral=1;R_.geral();
+</script></body></html>

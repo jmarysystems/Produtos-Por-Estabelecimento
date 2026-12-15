@@ -3,6 +3,7 @@
 // Sugestão de Compras/Transferências.
 import { sb, listar } from '../api.js?v=20261205g';
 import * as ui from '../ui.js?v=20261205g';
+import { coletarSemVenda, montarHtmlSemVenda } from './sem-venda.js?v=20261215a';
 
 // ------------------------------------------- paginação (sem teto de 60 mil)
 async function paginar(montar, teto = 500000) {
@@ -1313,6 +1314,14 @@ const RELATORIOS = [
     prefixo: 'alto-giro',
   },
   {
+    id: 'sem-venda',
+    nome: 'Produtos Sem Venda',
+    descricao: 'Produtos com estoque por loja e por categoria: valor em estoque (do maior para o menor), '
+      + 'dias sem venda e margem alta, com vendas dos 3 últimos meses completos e o mês atual até ontem. '
+      + 'O relatório é gerado aqui, salvo no GitHub em Temporário e aberto em uma nova aba.',
+    prefixo: 'produtos-sem-venda',
+  },
+  {
     id: 'analise-geral',
     nome: 'Análise Geral',
     descricao: 'Análise geral de todos os dados do Supabase: estoque, margem, preço de venda, '
@@ -1364,6 +1373,45 @@ async function gerarAltoGiro(botao, areaStatus) {
   }
 }
 
+async function gerarSemVenda(botao, areaStatus) {
+  const rotulo = botao.textContent;
+  botao.disabled = true;
+  const dizer = (texto) => {
+    botao.textContent = texto;
+    if (areaStatus) areaStatus.textContent = texto;
+  };
+
+  try {
+    const meses = mesesReferencia();
+    dizer('Carregando modelo…');
+    const urlModelo = new URL('../data/sem-venda-template.html', import.meta.url);
+    const resposta = await fetch(urlModelo, { cache: 'no-store' });
+    if (!resposta.ok) throw new Error(`não foi possível carregar o modelo (${resposta.status})`);
+    const modelo = await resposta.text();
+    const dados = await coletarSemVenda(meses, dizer);
+    dizer('Montando relatório…');
+    const dataGeracao = new Date().toLocaleDateString('pt-BR');
+    const html = montarHtmlSemVenda(modelo, dados, dataGeracao);
+    dizer('Publicando no GitHub (Temporário)…');
+    const link = await publicarTemporario(html, 'produtos-sem-venda');
+    dizer('Aguardando publicação…');
+    await esperarPublicacao(link);
+    ui.toast(`Relatório publicado: ${link}`);
+    if (areaStatus) {
+      areaStatus.innerHTML = `Último relatório gerado: `
+        + `<a href="${ui.esc(link)}" target="_blank" rel="noopener">${ui.esc(link)}</a>`;
+    }
+    window.open(link, '_blank');
+  } catch (erro) {
+    console.error(erro);
+    ui.toast(`Não foi possível gerar o relatório (${erro.message}).`, 'erro');
+    if (areaStatus) areaStatus.textContent = `Erro: ${erro.message}`;
+  } finally {
+    botao.disabled = false;
+    botao.textContent = rotulo;
+  }
+}
+
 export async function render(raiz, ctx) {
   ctx.setTitulo('Relatórios');
 
@@ -1389,6 +1437,7 @@ export async function render(raiz, ctx) {
       const id = botao.dataset.relatorio;
       const areaStatus = raiz.querySelector(`[data-status="${id}"]`);
       if (id === 'alto-giro') await gerarAltoGiro(botao, areaStatus);
+      if (id === 'sem-venda') await gerarSemVenda(botao, areaStatus);
       if (id === 'analise-geral') await gerarAnaliseGeral(botao, areaStatus);
     });
   });
