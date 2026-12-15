@@ -1322,6 +1322,14 @@ const RELATORIOS = [
     prefixo: 'produtos-sem-venda',
   },
   {
+    id: 'comparativo-fornecedores',
+    nome: 'Comparativo da última entrada de 2 Fornecedores',
+    descricao: 'Informe os dois fornecedores (código ou nome) e gera o relatório dos produtos '
+      + 'em comum cuja última entrada do primeiro fornecedor veio mais cara que a do segundo, '
+      + 'com diferença, estoque, preço de venda e impacto. Salvo no GitHub em Temporário e aberto em uma nova aba.',
+    prefixo: 'comparativo-fornecedores',
+  },
+  {
     id: 'analise-geral',
     nome: 'Análise Geral',
     descricao: 'Análise geral de todos os dados do Supabase: estoque, margem, preço de venda, '
@@ -1412,6 +1420,138 @@ async function gerarSemVenda(botao, areaStatus) {
   }
 }
 
+
+// ---------------- Comparativo da última entrada de 2 fornecedores
+function codigoDoTexto(texto) {
+  const t = String(texto || '').trim();
+  const m = t.match(/^(\d+)/);
+  return m ? m[1] : t;
+}
+
+async function ultimasEntradas(codigo) {
+  const linhas = await paginar(() => sb.from('preco_analises')
+    .select('sku, descricao, loja, data, numero_nf, serie_nf, custo_atual, qtd_nf_entrada, fornecedor')
+    .eq('cod_fornecedor', codigo)
+    .order('data', { ascending: false }));
+  const mapa = new Map();
+  for (const l of linhas) {
+    if (!l.custo_atual || Number(l.custo_atual) <= 0) continue;
+    const sku = String(l.sku);
+    if (!mapa.has(sku)) mapa.set(sku, l); // ordenado por data desc: primeira é a última
+  }
+  return { mapa, total: linhas.length, nome: linhas[0]?.fornecedor || '' };
+}
+
+async function gerarComparativo(botao, areaStatus, raiz) {
+  const rotulo = botao.textContent;
+  const dizer = (texto) => {
+    botao.textContent = texto;
+    if (areaStatus) areaStatus.textContent = texto;
+  };
+  const cod1 = codigoDoTexto(raiz.querySelector('#comp-forn-1')?.value);
+  const cod2 = codigoDoTexto(raiz.querySelector('#comp-forn-2')?.value);
+  if (!cod1 || !cod2) { ui.toast('Informe os dois fornecedores.', 'erro'); return; }
+  if (cod1 === cod2) { ui.toast('Informe dois fornecedores diferentes.', 'erro'); return; }
+  botao.disabled = true;
+  try {
+    dizer('Buscando últimas entradas…');
+    const [a, b] = await Promise.all([ultimasEntradas(cod1), ultimasEntradas(cod2)]);
+    if (!a.mapa.size) throw new Error(`nenhuma entrada do fornecedor ${cod1}`);
+    if (!b.mapa.size) throw new Error(`nenhuma entrada do fornecedor ${cod2}`);
+    const comuns = [...a.mapa.keys()].filter((sku) => b.mapa.has(sku));
+    const caros = []; const baratos = [];
+    for (const sku of comuns) {
+      const x = a.mapa.get(sku); const y = b.mapa.get(sku);
+      const ca = Number(x.custo_atual); const cb = Number(y.custo_atual);
+      const item = { sku, x, y, dif: ca - cb, pct: (ca / cb - 1) * 100 };
+      (ca > cb ? caros : baratos).push(item);
+    }
+    caros.sort((p, q) => q.pct - p.pct);
+    baratos.sort((p, q) => p.pct - q.pct);
+
+    dizer('Buscando estoque e preço…');
+    const extra = new Map();
+    const skus = caros.map((c) => c.sku);
+    for (let i = 0; i < skus.length; i += 100) {
+      const { data: prods } = await sb.from('produtos')
+        .select('id, sku, ean').in('sku', skus.slice(i, i + 100));
+      for (const p of prods || []) {
+        const { data: rows } = await sb.from('produto_por_estabelecimento')
+          .select('estoque, preco_online').eq('produto_id', p.id);
+        extra.set(String(p.sku), {
+          ean: p.ean || '—',
+          estoque: (rows || []).reduce((s2, r) => s2 + (Number(r.estoque) || 0), 0),
+          preco: Math.max(0, ...(rows || []).map((r) => Number(r.preco_online) || 0)),
+        });
+      }
+    }
+
+    const br = (v) => Number(v || 0).toLocaleString('pt-BR',
+      { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    const dt = (d) => (d ? `${d.slice(8, 10)}/${d.slice(5, 7)}/${d.slice(0, 4)}` : '—');
+    let impacto = 0;
+    const linhasHtml = caros.map((c) => {
+      const e = extra.get(c.sku) || {};
+      const qtd = Number(c.x.qtd_nf_entrada) || 0;
+      const imp = qtd * c.dif; impacto += imp;
+      return `<tr><td>${ui.esc(c.sku)}</td>
+        <td>${ui.esc(c.x.descricao || '')}<div class="sub">EAN ${ui.esc(e.ean || '—')}</div></td>
+        <td class="n"><b>R$ ${br(c.x.custo_atual)}</b><div class="sub">${dt(c.x.data)} · ${ui.esc(c.x.loja || '')} · NF ${ui.esc(c.x.numero_nf || '')}/${ui.esc(c.x.serie_nf || '')} · ${br(qtd)} un</div></td>
+        <td class="n">R$ ${br(c.y.custo_atual)}<div class="sub">${dt(c.y.data)} · ${ui.esc(c.y.loja || '')} · NF ${ui.esc(c.y.numero_nf || '')}/${ui.esc(c.y.serie_nf || '')}</div></td>
+        <td class="n" style="color:#b3261e"><b>+R$ ${br(c.dif)}</b><div class="sub">+${br(c.pct)}%</div></td>
+        <td class="n">${br(e.estoque)}</td><td class="n">R$ ${br(e.preco)}</td>
+        <td class="n">R$ ${br(imp)}</td></tr>`;
+    }).join('');
+    const media = caros.length ? caros.reduce((s2, c) => s2 + c.pct, 0) / caros.length : 0;
+    const nome1 = a.nome || cod1; const nome2 = b.nome || cod2;
+    const hoje = new Date().toLocaleDateString('pt-BR');
+    const html = `<!DOCTYPE html><html lang="pt-BR"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Comparativo ${ui.esc(cod1)} x ${ui.esc(cod2)} — últimas entradas</title>
+<style>body{font-family:Arial,sans-serif;background:#f4f6f8;color:#17202a;margin:0;padding:24px}
+.wrap{max-width:1180px;margin:auto}h1{color:#0b2a4a;margin:0 0 4px}.sub{color:#667;font-size:12px}
+.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px;margin:18px 0}
+.card{background:#fff;border-radius:10px;padding:16px;box-shadow:0 1px 4px #0002}.card b{font-size:26px;color:#0b2a4a;display:block}
+table{width:100%;border-collapse:collapse;background:#fff;border-radius:10px;overflow:hidden;box-shadow:0 1px 4px #0002}
+th{background:#0b2a4a;color:#fff;text-align:left;padding:10px;font-size:13px}
+td{padding:10px;border-top:1px solid #e5e8eb;font-size:14px;vertical-align:top}
+.n{text-align:right;white-space:nowrap}th.n{text-align:right}
+.nota{background:#fff8e1;border-left:4px solid #f2b705;padding:12px 16px;border-radius:6px;margin:16px 0;font-size:14px}</style></head>
+<body><div class="wrap">
+<h1>Produtos mais caros em ${ui.esc(nome1)} (${ui.esc(cod1)}) do que em ${ui.esc(nome2)} (${ui.esc(cod2)})</h1>
+<div class="sub">Claeck Supermercados · última entrada de cada fornecedor por produto · gerado em ${hoje}</div>
+<div class="cards">
+<div class="card"><b>${caros.length} de ${comuns.length}</b>produtos em comum mais caros no fornecedor ${ui.esc(cod1)}</div>
+<div class="card"><b>+${br(media)}%</b>diferença média de custo</div>
+<div class="card"><b>${caros.length ? `+${br(caros[0].pct)}%` : '—'}</b>maior diferença${caros.length ? ` (${ui.esc(caros[0].sku)} ${ui.esc((caros[0].x.descricao || '').slice(0, 30))})` : ''}</div>
+<div class="card"><b>R$ ${br(impacto)}</b>impacto na última entrada do fornecedor ${ui.esc(cod1)} (qtd × diferença)</div>
+</div>
+<div class="nota"><b>Leitura:</b> dos ${a.mapa.size} produtos com entrada do fornecedor ${ui.esc(cod1)} e ${b.mapa.size} do fornecedor ${ui.esc(cod2)}, ${comuns.length} aparecem nos dois — e em <b>${caros.length} o fornecedor ${ui.esc(cod1)} veio mais caro</b>. Atenção às datas: quando a última entrada de um fornecedor é antiga e a do outro é recente, parte da diferença pode ser reajuste de tabela no período.${baratos.length ? ` ${baratos.length} item(ns) vieram mais baratos ou iguais no fornecedor ${ui.esc(cod1)}: ${baratos.map((c) => `${ui.esc(c.sku)} ${ui.esc((c.x.descricao || '').slice(0, 35))} (${br(c.pct)}%)`).join(', ')}.` : ''}</div>
+<table><thead><tr><th>SKU</th><th>Produto</th><th class="n">Última entrada ${ui.esc(cod1)}</th><th class="n">Última entrada ${ui.esc(cod2)}</th><th class="n">Diferença</th><th class="n">Estoque total</th><th class="n">Preço venda</th><th class="n">Impacto última entrada</th></tr></thead>
+<tbody>${linhasHtml || '<tr><td colspan="8">Nenhum produto em comum mais caro no primeiro fornecedor.</td></tr>'}</tbody></table>
+<p class="sub" style="margin-top:14px">Metodologia: para cada SKU, custo atual da entrada mais recente de cada fornecedor (Análise de Preço de Venda, qualquer loja). Impacto = quantidade da última entrada do primeiro fornecedor × diferença de custo. Estoque total = soma das 4 lojas na posição atual.</p>
+</div></body></html>`;
+
+    dizer('Publicando no GitHub (Temporário)…');
+    const link = await publicarTemporario(html, `comparativo-${cod1}-x-${cod2}`);
+    dizer('Aguardando publicação…');
+    await esperarPublicacao(link);
+    ui.toast(`Relatório publicado: ${link}`);
+    if (areaStatus) {
+      areaStatus.innerHTML = 'Último relatório gerado: '
+        + `<a href="${ui.esc(link)}" target="_blank" rel="noopener">${ui.esc(link)}</a>`;
+    }
+    window.open(link, '_blank');
+  } catch (erro) {
+    console.error(erro);
+    ui.toast(`Não foi possível gerar o relatório (${erro.message}).`, 'erro');
+    if (areaStatus) areaStatus.textContent = `Erro: ${erro.message}`;
+  } finally {
+    botao.disabled = false;
+    botao.textContent = rotulo;
+  }
+}
+
 export async function render(raiz, ctx) {
   ctx.setTitulo('Relatórios');
 
@@ -1424,6 +1564,16 @@ export async function render(raiz, ctx) {
           <div class="cartao" style="margin:14px 0">
             <h3 style="margin:0 0 6px">${ui.esc(r.nome)}</h3>
             <p class="sub" style="margin:0 0 12px">${ui.esc(r.descricao)}</p>
+            ${r.id === 'comparativo-fornecedores' ? `
+            <div class="grade grade-2" style="max-width:980px;margin-bottom:12px">
+              <label class="campo"><span>Fornecedor 1 (mais caro)</span>
+                <input type="search" id="comp-forn-1" list="lista-fornecedores-comp"
+                       placeholder="Ex.: 1192 ou DAG"></label>
+              <label class="campo"><span>Fornecedor 2 (comparação)</span>
+                <input type="search" id="comp-forn-2" list="lista-fornecedores-comp"
+                       placeholder="Ex.: 1038 ou Rede Integrada"></label>
+              <datalist id="lista-fornecedores-comp"></datalist>
+            </div>` : ''}
             <div class="linha-acoes" style="margin-top:0">
               <button type="button" class="botao-primario" data-relatorio="${ui.esc(r.id)}">Gerar relatório</button>
             </div>
@@ -1432,6 +1582,18 @@ export async function render(raiz, ctx) {
       </div>
     </div>`;
 
+  (async () => {
+    try {
+      const forn = await paginar(() => sb.from('fornecedores')
+        .select('codigo_fornecedor, razao_social').order('razao_social'));
+      const lista = raiz.querySelector('#lista-fornecedores-comp');
+      if (lista) {
+        lista.innerHTML = forn.filter((f) => f.codigo_fornecedor)
+          .map((f) => `<option value="${ui.esc(f.codigo_fornecedor)} - ${ui.esc(f.razao_social || '')}"></option>`).join('');
+      }
+    } catch (_) { /* datalist é só ajuda; código digitado funciona */ }
+  })();
+
   raiz.querySelectorAll('[data-relatorio]').forEach((botao) => {
     botao.addEventListener('click', async () => {
       const id = botao.dataset.relatorio;
@@ -1439,6 +1601,7 @@ export async function render(raiz, ctx) {
       if (id === 'alto-giro') await gerarAltoGiro(botao, areaStatus);
       if (id === 'sem-venda') await gerarSemVenda(botao, areaStatus);
       if (id === 'analise-geral') await gerarAnaliseGeral(botao, areaStatus);
+      if (id === 'comparativo-fornecedores') await gerarComparativo(botao, areaStatus, raiz);
     });
   });
 }
