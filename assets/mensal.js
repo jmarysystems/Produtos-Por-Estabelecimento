@@ -1586,11 +1586,26 @@ async function gerarEspacoSaudavel() {
     const CATEGORIA = 'ESPACO SAUDAVEL';
 
     // 1) produtos da categoria nas 4 lojas
-    const linhas = await paginar(() => sb.from('produto_estoque_vendas_mensais')
-      .select('sku, ean, descricao, unidade, loja_id, estoque, total_ano')
-      .eq('ano', anoRef)
-      .eq('categoria', CATEGORIA)
-      .order('sku', { ascending: true }));
+    // A coluna categoria da view vem nula; resolve pela categoria do cadastro.
+    const { data: cats } = await sb.from('arm_categorias')
+      .select('id').ilike('descricao', CATEGORIA);
+    const categoriaId = cats && cats[0] ? cats[0].id : null;
+    const produtosCat = categoriaId
+      ? await paginar(() => sb.from('produtos')
+        .select('sku').eq('categoria_id', categoriaId)
+        .order('sku', { ascending: true }))
+      : [];
+    const skusCat = produtosCat.map((p) => p.sku);
+    const linhas = [];
+    for (let i = 0; i < skusCat.length; i += 100) {
+      const lote = skusCat.slice(i, i + 100);
+      // eslint-disable-next-line no-await-in-loop
+      linhas.push(...await paginar(() => sb.from('produto_estoque_vendas_mensais')
+        .select('sku, ean, descricao, unidade, loja_id, estoque, total_ano')
+        .eq('ano', anoRef)
+        .in('sku', lote)
+        .order('sku', { ascending: true })));
+    }
 
     const mapa = new Map();
     for (const l of linhas) {
