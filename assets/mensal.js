@@ -1642,39 +1642,61 @@ async function gerarEspacoSaudavel() {
       return;
     }
 
-    // 3) venda média e custo médio (quando houver)
+    // 3) venda média (últimos 3 meses completos) e custo médio (último ano)
+    // Venda média: preço médio de venda = soma(valor_venda)/soma(quantidade)
+    // de produto_vendas_mensais nos 3 últimos meses completos, todas as lojas.
+    // Custo médio: custo médio das entradas = soma(valor_compra)/
+    // soma(qtd_nf_entrada) de preco_analises nos últimos 12 meses.
     const skus = escolhidos.map((p) => p.sku);
-    const valores = new Map();
+    const hoje = new Date();
+    const mesesVenda = [];
+    for (let i = 1; i <= 3; i++) {
+      const d = new Date(hoje.getFullYear(), hoje.getMonth() - i, 1);
+      mesesVenda.push({ ano: d.getFullYear(), mes: d.getMonth() + 1 });
+    }
+    const inicioCusto = new Date(hoje.getFullYear() - 1, hoje.getMonth(), hoje.getDate())
+      .toISOString().slice(0, 10);
 
-    for (let i = 0; i < skus.length; i += 100) {
-      const lote = skus.slice(i, i + 100);
+    const { data: prods } = await sb.from('produtos')
+      .select('id, sku').in('sku', skus);
+    const skuPorId = new Map((prods || []).map((x) => [x.id, x.sku]));
+    const ids = Array.from(skuPorId.keys());
+
+    const vendas = new Map();
+    for (const { ano: a, mes: m } of mesesVenda) {
       // eslint-disable-next-line no-await-in-loop
-      const { data } = await sb.from('produto_vendas_mensais')
-        .select('sku:produto_id, quantidade, valor_venda, valor_lucro, produtos!inner(sku)')
-        .eq('ano', anoRef)
-        .in('produtos.sku', lote);
-
-      for (const v of data || []) {
-        const chave = v.produtos?.sku || v.sku;
-        if (!valores.has(chave)) valores.set(chave, { qtd: 0, venda: 0, lucro: 0 });
-        const item = valores.get(chave);
+      const linhasV = await paginar(() => sb.from('produto_vendas_mensais')
+        .select('produto_id, quantidade, valor_venda')
+        .eq('ano', a).eq('mes', m).in('produto_id', ids)
+        .order('produto_id', { ascending: true }));
+      for (const v of linhasV) {
+        const chave = skuPorId.get(v.produto_id);
+        if (!chave || v.valor_venda === null) continue;
+        if (!vendas.has(chave)) vendas.set(chave, { qtd: 0, venda: 0 });
+        const item = vendas.get(chave);
         item.qtd += Number(v.quantidade) || 0;
         item.venda += Number(v.valor_venda) || 0;
-        item.lucro += Number(v.valor_lucro) || 0;
       }
     }
 
+    const custos = new Map();
+    const linhasC = await paginar(() => sb.from('preco_analises')
+      .select('sku, qtd_nf_entrada, valor_compra')
+      .gte('data', inicioCusto).in('sku', skus)
+      .order('sku', { ascending: true }));
+    for (const c of linhasC) {
+      const qtd = Number(c.qtd_nf_entrada) || 0;
+      const valor = Number(c.valor_compra) || 0;
+      if (qtd <= 0 || valor <= 0) continue;
+      if (!custos.has(c.sku)) custos.set(c.sku, { qtd: 0, valor: 0 });
+      const item = custos.get(c.sku);
+      item.qtd += qtd;
+      item.valor += valor;
+    }
+
     const dados = escolhidos.map((p) => {
-      const v = valores.get(p.sku);
-      let venda = null;
-      let custo = null;
-
-      if (v && v.qtd > 0 && v.venda > 0) {
-        venda = Number((v.venda / v.qtd).toFixed(2));
-        const custoTotal = v.venda - v.lucro;
-        if (custoTotal > 0) custo = Number((custoTotal / v.qtd).toFixed(2));
-      }
-
+      const v = vendas.get(p.sku);
+      const c = custos.get(p.sku);
       return {
         ean: p.ean,
         cod: p.sku,
@@ -1682,8 +1704,8 @@ async function gerarEspacoSaudavel() {
         un: p.un,
         est: p.est.map((e) => Number(e.toFixed(3))),
         vt: Number(p.vt.toFixed(3)),
-        venda,
-        custo,
+        venda: v && v.qtd > 0 ? Number((v.venda / v.qtd).toFixed(2)) : null,
+        custo: c && c.qtd > 0 ? Number((c.valor / c.qtd).toFixed(2)) : null,
       };
     });
 

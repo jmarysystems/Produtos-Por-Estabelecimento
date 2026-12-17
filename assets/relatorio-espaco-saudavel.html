@@ -31,7 +31,7 @@ tfoot td{font-weight:650;background:#fafbfa}
 <p class="sub">30 produtos com estoque positivo nas 4 lojas · vendas de 01/01 a 03/12/2026 · gerado em 04/12/2026</p>
 </header>
 <div class="bar"><button id="exp" type="button">Exportar para CSV</button></div>
-<p class="note">Os PDFs enviados não trazem <b>venda média</b> nem <b>custo médio</b>. Digite esses valores nas colunas em branco: o Club Claeck VIP (custo + 20%), a margem e o markup são calculados na hora e saem no CSV.</p>
+<p class="note"><b>Venda média</b>: preço médio de venda dos últimos 3 meses completos (soma do valor de venda ÷ quantidade vendida, todas as lojas). <b>Custo médio</b>: custo médio das entradas do último ano (soma do valor de compra ÷ quantidade de entrada das notas). <b>Club Claeck VIP</b> = custo + 20%. <b>Margem</b> = lucro ÷ venda média e <b>Markup</b> = lucro ÷ custo médio (lucro = venda média − custo médio). Os valores vêm preenchidos e podem ser editados; Club, margem e markup recalculam na hora e saem no CSV.</p>
 <div class="wrap"><table id="t">
 <thead><tr>
 <th class="l">EAN</th><th>Código</th><th class="l">Descrição</th>
@@ -61,10 +61,14 @@ D.forEach((r,i)=>{
 });
 function calc(i){
   const r=D[i];
-  if(r.custo!==null&&r.custo>0){
-    r.club=r.custo*1.2;r.marg=(r.club-r.custo)/r.club*100;r.mk=(r.club-r.custo)/r.custo*100;
-    c(i).textContent=mf(r.club);m(i).textContent=mf(r.marg);k(i).textContent=mf(r.mk);
-  }else{r.club=r.marg=r.mk=null;c(i).textContent=m(i).textContent=k(i).textContent="-"}
+  r.club=(r.custo!==null&&r.custo>0)?r.custo*1.2:null;
+  if(r.venda!==null&&r.venda>0&&r.custo!==null&&r.custo>0){
+    const lucro=r.venda-r.custo;
+    r.marg=lucro/r.venda*100;r.mk=lucro/r.custo*100;
+  }else{r.marg=r.mk=null}
+  c(i).textContent=r.club===null?"-":mf(r.club);
+  m(i).textContent=r.marg===null?"-":mf(r.marg);
+  k(i).textContent=r.mk===null?"-":mf(r.mk);
 }
 const c=i=>document.getElementById("c"+i),m=i=>document.getElementById("m"+i),k=i=>document.getElementById("k"+i);
 for(let i=0;i<D.length;i++)calc(i);
