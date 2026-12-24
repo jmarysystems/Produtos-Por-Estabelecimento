@@ -86,7 +86,7 @@ function analisar(ppe, produtos, categorias, vendas) {
   for (const v of vendas) {
     const k = `${v.loja_id}|${v.produto_id}`;
     vendaQtd.set(k, (vendaQtd.get(k) || 0) + num(v.quantidade));
-    if (v.mes === 11) { // último mês completo com valor de venda
+    if (true) { // set+out+nov/2026
       if (!topMap.has(k)) {
         topMap.set(k, { loja_id: v.loja_id, produto_id: v.produto_id, qtd: 0, valor: 0 });
       }
@@ -407,8 +407,24 @@ export function preCarregar() {
       'id,loja_id,produto_id,quantidade,valor_venda,mes',
       (q) => q.eq('ano', 2026).in('mes', [9, 10, 11]),
       (n) => avisarProgresso(`vendas set–nov ${nu(n)} registros`), 2);
+    const lerHolding = async (tabela) => {
+      try {
+        const linhas = [];
+        for (let de = 0; ; de += 1000) {
+          const { data, error } = await sb.from(tabela)
+            .select('posicao,sku,descricao,categoria,quantidade,valor_venda,participacao_pct')
+            .order('posicao').range(de, de + 999);
+          if (error || !data || !data.length) break;
+          linhas.push(...data);
+          if (data.length < 1000) break;
+        }
+        return linhas.length ? linhas : null;
+      } catch { return null; }
+    };
+    const holdingGeral = await lerHolding('curva_a_holding_geral');
+    const holdingPerfumaria = await lerHolding('curva_a_holding_perfumaria');
     carregadoEm = new Date();
-    return { ppe, produtos, categorias, vendas };
+    return { ppe, produtos, categorias, vendas, holdingGeral, holdingPerfumaria };
   })();
   cargaDashboard.catch(() => { cargaDashboard = null; });
   return cargaDashboard;
@@ -422,9 +438,9 @@ export async function render(raiz, ctx) {
   };
   carregando(progressoDashboard);
   ouvintesProgresso.add(carregando);
-  let ppe, produtos, categorias, vendas;
+  let ppe, produtos, categorias, vendas, holdingGeral, holdingPerfumaria;
   try {
-    ({ ppe, produtos, categorias, vendas } = await preCarregar());
+    ({ ppe, produtos, categorias, vendas, holdingGeral, holdingPerfumaria } = await preCarregar());
   } catch (e) {
     if (ctx.ativo && !ctx.ativo()) return;
     // Sem isto, uma falha de consulta deixava a tela em "Carregando…"
@@ -444,9 +460,12 @@ export async function render(raiz, ctx) {
   const X = extras(A);
   let lojaFiltro = '';
   let categoriaFiltro = '';
-  let aba = 'preco-zero';
+  let aba = 'resumo';
 
   const ABAS = [
+    ['resumo', 'Resumo'],
+    ['curva-holding-geral', 'Curva A da Holding Geral'],
+    ['curva-holding-perfumaria', 'Curva A da Holding Perfumaria'],
     ['preco-zero', 'Preço de Venda = 0'],
     ['preco-custo', 'Preço de Venda <= Preço de Custo'],
     ['excesso-transf', 'Top 20 Excessos para Transferir'],
@@ -458,6 +477,30 @@ export async function render(raiz, ctx) {
   const daLoja = (i) => (!lojaFiltro || i.loja_id === lojaFiltro)
     && (!categoriaFiltro || i.categoria === categoriaFiltro);
   const categoriasLista = [...new Set(A.itens.map((i) => i.categoria))].sort();
+  const curvaHolding = (categoria) => {
+    const tabela = categoria ? holdingPerfumaria : holdingGeral;
+    if (tabela && tabela.length) {
+      const total = tabela.reduce((s2, i) => s2 + num(i.valor_venda), 0) / 0.8;
+      return tabela.map((i) => ({ sku: String(i.sku), descricao: i.descricao || '',
+        categoria: i.categoria || '', qtd: num(i.quantidade), valor: num(i.valor_venda),
+        participacao_pct: num(i.participacao_pct), total_holding: total }));
+    }
+    const agg = new Map();
+    for (const t of A.topVendas) {
+      if (categoria && t.categoria !== categoria) continue;
+      if (!agg.has(t.produto_id)) agg.set(t.produto_id, { ...t, qtd: 0, valor: 0 });
+      const a2 = agg.get(t.produto_id); a2.qtd += t.qtd; a2.valor += t.valor;
+    }
+    const ord = [...agg.values()].filter((i) => i.valor > 0).sort((x, y) => y.valor - x.valor);
+    const total = ord.reduce((s2, i) => s2 + i.valor, 0);
+    const saida = []; let acum = 0;
+    for (const i of ord) {
+      acum += i.valor;
+      saida.push({ ...i, participacao_pct: total ? i.valor / total * 100 : 0, total_holding: total });
+      if (acum >= total * 0.8) break;
+    }
+    return saida;
+  };
   const listas = () => ({
     'preco-zero': A.precoZero.filter(daLoja),
     'preco-custo': A.precoCusto.filter(daLoja),
@@ -475,6 +518,9 @@ export async function render(raiz, ctx) {
       }
       return [...agg.values()].sort((x, y) => y.valor - x.valor).slice(0, 30);
     })(),
+    'resumo': [],
+    'curva-holding-geral': curvaHolding(''),
+    'curva-holding-perfumaria': curvaHolding('PERFUMARIA'),
     'curva-a-venda': (() => {
       const agg = new Map();
       for (const t of A.topVendas.filter(daLoja)) {
@@ -778,6 +824,30 @@ export async function render(raiz, ctx) {
           ? `<p class="mut">Mostrando os 200 piores de ${nu(lista.length)} itens.</p>` : '');
     }
     if (RUP_CFG[aba]) return esqueletoRup(aba);
+    if (aba === 'curva-holding-geral' || aba === 'curva-holding-perfumaria') {
+      const lista = L[aba];
+      const perf = aba === 'curva-holding-perfumaria';
+      const medalha = (n) => (n === 1 ? '#f5b301' : n === 2 ? '#9aa5b1' : n === 3 ? '#c05621' : '#6b7280');
+      const total = lista[0]?.total_holding || 0;
+      return `<div style="background:linear-gradient(180deg,#bfe3fb,#e8f6ff);border-radius:16px;padding:22px 18px">
+        <div style="text-align:center">
+          <div style="font-size:34px;font-weight:900;color:#0b2a4a;letter-spacing:.5px">CURVA A DA HOLDING ${perf ? 'PERFUMARIA' : 'GERAL'}</div>
+          <div style="display:inline-block;background:#0b3d91;color:#fff;font-weight:800;font-size:19px;padding:6px 34px;border-radius:999px;margin:6px 0">— TODAS AS LOJAS —</div>
+          <div style="color:#0b3d91;font-weight:700;font-size:16px">SETEMBRO A SETEMBRO A NOVEMBRO DE 2026</div>
+        </div>
+        <div class="rolagem rup-rolagem"><table style="width:100%;border-collapse:separate;border-spacing:0;margin-top:16px;background:#fff;border-radius:14px;overflow:hidden">
+          <thead><tr style="background:#0b3d91;color:#fff"><th style="padding:10px;text-align:left">#</th><th style="padding:10px;text-align:left">PRODUTO</th><th style="padding:10px">SEÇÃO</th><th style="padding:10px;text-align:right">QTDE</th><th style="padding:10px;text-align:right">% PARTICIPAÇÃO</th><th style="padding:10px;text-align:right">VENDA</th></tr></thead>
+          <tbody>${lista.map((i, n) => `<tr style="background:${n % 2 ? '#dbeafe' : '#fff'}">
+            <td style="padding:8px 10px"><span style="display:inline-block;min-width:26px;text-align:center;background:${medalha(n + 1)};color:#fff;font-weight:800;border-radius:999px;padding:2px 6px">${n + 1}</span></td>
+            <td style="padding:8px 10px;font-weight:600">${ui.esc(i.sku)} - ${ui.esc(i.descricao)}</td>
+            <td style="padding:8px 10px;text-align:center"><span style="background:#bfdbfe;color:#0b3d91;font-weight:700;border-radius:999px;padding:3px 14px;font-size:12px">${ui.esc(i.categoria)}</span></td>
+            <td style="padding:8px 10px;text-align:right;font-weight:700">${nu(i.qtd, 1)}</td>
+            <td style="padding:8px 10px;text-align:right">${nu(i.participacao_pct, 2)}%</td>
+            <td style="padding:8px 10px;text-align:right;font-weight:800">R$ ${nu(i.valor, 2)}</td></tr>`).join('')}
+          </tbody></table></div>
+        <p class="mut" style="margin:12px 2px 0">${nu(lista.length)} SKUs concentram 80% do valor de venda (${brl(lista.reduce((s2, i) => s2 + i.valor, 0))} de ${brl(total)}). Base: vendas set+out+nov/2026, todas as lojas${perf ? ', só categoria PERFUMARIA' : ''}. Fonte: tabela ${perf ? 'curva_a_holding_perfumaria' : 'curva_a_holding_geral'} quando populada; enquanto vazia/inexistente, cálculo direto das vendas mensais.</p>
+      </div>`;
+    }
     if (aba === 'top-vendas' || aba === 'curva-a-venda') {
       const lista = L[aba];
       const ehCurva = aba === 'curva-a-venda';
@@ -790,7 +860,7 @@ export async function render(raiz, ctx) {
           <div style="font-size:34px;font-weight:900;color:#0b2a4a;letter-spacing:.5px">${ehCurva ? 'CURVA A DE VENDAS' : 'TOP 30 DE VENDAS'}</div>
           <div style="display:inline-block;background:#0b3d91;color:#fff;font-weight:800;font-size:19px;
             padding:6px 34px;border-radius:999px;margin:6px 0">— ${ui.esc(lojaNome)} —</div>
-          <div style="color:#0b3d91;font-weight:700;font-size:16px">NOVEMBRO DE 2026</div>
+          <div style="color:#0b3d91;font-weight:700;font-size:16px">SETEMBRO A NOVEMBRO DE 2026</div>
         </div>
         <div class="rolagem"><table style="width:100%;border-collapse:separate;border-spacing:0;margin-top:16px;
           background:#fff;border-radius:14px;overflow:hidden">
@@ -811,8 +881,7 @@ export async function render(raiz, ctx) {
           </tbody></table></div>
         <p class="mut" style="margin:12px 2px 0">${ehCurva
           ? `${nu(lista.length)} itens concentram 80% do valor de venda (${brl(lista.reduce((s2, i) => s2 + i.valor, 0))}). `
-          : ''}Base: vendas de novembro/2026, último mês completo com valor
-          (dezembro ainda parcial, sem valor de venda carregado). Respeita os filtros de Loja e Categoria acima.</p>
+          : ''}Base: vendas set+out+nov/2026. Respeita os filtros de Loja e Categoria acima.</p>
       </div>`;
     }
     return '';
@@ -947,87 +1016,54 @@ export async function render(raiz, ctx) {
 
   function desenhar() {
     const L = listas();
+    const resumo = aba === 'resumo';
     raiz.innerHTML = `
     <style>${CSS}</style>
     <div class="dash">
       ${topo()}
-      <section class="grid kpis">
-        <div class="card kpi"><div class="l">Produtos analisados</div>
-          <div class="v">${nu(k.produtos)}</div>
-          <div class="s">${nu(k.vinculos)} vínculos loja-produto</div></div>
-        <div class="card kpi hl"><div class="l">Valor em estoque (custo)</div>
-          <div class="v">${brl(k.valor_estoque)}</div>
-          <div class="s">${nu(k.estoque_un)} unidades em estoque</div></div>
-        <div class="card kpi"><div class="l">Excesso &gt; 45 dias</div>
-          <div class="v">${nu(k.excessoItens)} itens</div>
-          <div class="s">${brl(k.excessoValor)} (${pct(k.excessoValor, k.valor_estoque)} do estoque) acima de 45 dias</div></div>
-        <div class="card kpi"><div class="l">Ruptura &lt; 5 dias</div>
-          <div class="v">${nu(k.rupturaItens)} itens</div>
-          <div class="s">${pct(k.rupturaItens, X.itensGiro)} dos ${nu(X.itensGiro)} itens com giro</div></div>
-        <div class="card kpi"><div class="l">Compra sugerida</div>
-          <div class="v">${brl(k.compraValor)}</div>
-          <div class="s">${nu(k.compraItens)} itens até 5 dias de cobertura</div></div>
-        <div class="card kpi"><div class="l">Transferível entre lojas</div>
-          <div class="v">${brl(k.transfValor)}</div>
-          <div class="s">${nu(k.transfItens)} transferências sugeridas</div></div>
-        <div class="card kpi"><div class="l">Cobertura média</div>
-          <div class="v">${X.cobMedia == null ? '—' : `${nu(X.cobMedia)} dias`}</div>
-          <div class="s">venda diária a custo ${brl(X.cmv)}</div></div>
-        <div class="card kpi"><div class="l">Preço a corrigir</div>
-          <div class="v">${nu(A.precoZero.length + A.precoCusto.length)} itens</div>
-          <div class="s">${nu(A.precoZero.length)} sem preço · ${nu(A.precoCusto.length)} ≤ custo</div></div>
-      </section>
-      ${insights()}
-      ${graficos()}
-      ${painel()}
-      <div class="filtros">
-        <label>Loja <select id="dash-loja">
-          <option value="">Todas as lojas</option>
-          ${LOJAS.map(([id, nome]) => `<option value="${id}"
-            ${id === lojaFiltro ? 'selected' : ''}>${ui.esc(nome)}</option>`).join('')}
-        </select></label>
-        <label>Categoria <select id="dash-categoria">
-          <option value="">Todas as categorias</option>
-          ${categoriasLista.map((c) => `<option value="${ui.esc(c)}"
-            ${c === categoriaFiltro ? 'selected' : ''}>${ui.esc(c)}</option>`).join('')}
-        </select></label>
-      </div>
       <nav class="abas">
         ${ABAS.map(([id, rotulo]) => `<button type="button"
           class="aba ${id === aba ? 'ativa' : ''}" data-aba="${id}">${ui.esc(rotulo)}
-          <span class="n">${nu(L[id].length)}</span></button>`).join('')}
+          ${id === 'resumo' ? '' : `<span class="n">${nu(L[id].length)}</span>`}</button>`).join('')}
       </nav>
-      <section class="card lista">${conteudoAba(L)}</section>
-      <p class="metodologia">Metodologia: venda média diária = quantidade vendida
-        set+out+nov/2026 ÷ 91 dias; cobertura = estoque ÷ média diária; excesso
-        acima de 45 dias; ruptura abaixo de 5 dias; compra sugerida até 5 dias;
-        transferência da loja com excesso (&gt;45 dias) para a loja em ruptura
-        (&lt;5 dias), limitada ao excedente da origem acima de 30 dias. Fora do
-        giro: HORTIFRUTI, SKUs 100255/100104 e descrição começando com TX. Fora
-        da análise de preço: produtos UC (uso e consumo).</p>
+      ${resumo ? `
+      <section class="grid kpis">
+        <div class="card kpi"><div class="l">Produtos analisados</div><div class="v">${nu(k.produtos)}</div><div class="s">${nu(k.vinculos)} vínculos loja-produto</div></div>
+        <div class="card kpi hl"><div class="l">Valor em estoque (custo)</div><div class="v">${brl(k.valor_estoque)}</div><div class="s">${nu(k.estoque_un)} unidades em estoque</div></div>
+        <div class="card kpi"><div class="l">Excesso &gt; 45 dias</div><div class="v">${nu(k.excessoItens)} itens</div><div class="s">${brl(k.excessoValor)} (${pct(k.excessoValor, k.valor_estoque)} do estoque) acima de 45 dias</div></div>
+        <div class="card kpi"><div class="l">Ruptura &lt; 5 dias</div><div class="v">${nu(k.rupturaItens)} itens</div><div class="s">${pct(k.rupturaItens, X.itensGiro)} dos ${nu(X.itensGiro)} itens com giro</div></div>
+        <div class="card kpi"><div class="l">Compra sugerida</div><div class="v">${brl(k.compraValor)}</div><div class="s">${nu(k.compraItens)} itens até 5 dias de cobertura</div></div>
+        <div class="card kpi"><div class="l">Transferível entre lojas</div><div class="v">${brl(k.transfValor)}</div><div class="s">${nu(k.transfItens)} transferências sugeridas</div></div>
+        <div class="card kpi"><div class="l">Cobertura média</div><div class="v">${X.cobMedia == null ? '—' : `${nu(X.cobMedia)} dias`}</div><div class="s">venda diária a custo ${brl(X.cmv)}</div></div>
+        <div class="card kpi"><div class="l">Preço a corrigir</div><div class="v">${nu(A.precoZero.length + A.precoCusto.length)} itens</div><div class="s">${nu(A.precoZero.length)} sem preço · ${nu(A.precoCusto.length)} ≤ custo</div></div>
+      </section>
+      ${insights()}
+      ${graficos()}
+      ${painel()}` : `
+      <div class="filtros">
+        <label>Loja <select id="dash-loja"><option value="">Todas as lojas</option>
+          ${LOJAS.map(([id, nome]) => `<option value="${id}" ${id === lojaFiltro ? 'selected' : ''}>${ui.esc(nome)}</option>`).join('')}
+        </select></label>
+        <label>Categoria <select id="dash-categoria"><option value="">Todas as categorias</option>
+          ${categoriasLista.map((c) => `<option value="${ui.esc(c)}" ${c === categoriaFiltro ? 'selected' : ''}>${ui.esc(c)}</option>`).join('')}
+        </select></label>
+      </div>
+      <section class="card lista">${conteudoAba(L)}</section>`}
+      <p class="metodologia">Metodologia: venda média diária = quantidade vendida set+out+nov/2026 ÷ 91 dias; cobertura = estoque ÷ média diária; excesso acima de 45 dias; ruptura abaixo de 5 dias; compra sugerida até 5 dias; transferência da loja com excesso (&gt;45 dias) para a loja em ruptura (&lt;5 dias), limitada ao excedente da origem acima de 30 dias. Fora do giro: HORTIFRUTI, SKUs 100255/100104 e descrição começando com TX. Fora da análise de preço: produtos UC (uso e consumo). Curva A da Holding: SKUs até 80% do valor de venda set–nov/2026, todas as lojas; Perfumaria só categoria PERFUMARIA.</p>
     </div>`;
-    raiz.querySelector('#dash-loja').addEventListener('change', (e) => {
-      lojaFiltro = e.target.value;
-      desenhar();
-    });
-    raiz.querySelector('#dash-categoria').addEventListener('change', (e) => {
-      categoriaFiltro = e.target.value;
-      desenhar();
-    });
-    raiz.querySelector('#dash-atualizar').addEventListener('click', () => {
-      recarregar();
-      render(raiz, ctx);
-    });
+    const selLoja = raiz.querySelector('#dash-loja');
+    if (selLoja) selLoja.addEventListener('change', (e) => { lojaFiltro = e.target.value; desenhar(); });
+    const selCat = raiz.querySelector('#dash-categoria');
+    if (selCat) selCat.addEventListener('change', (e) => { categoriaFiltro = e.target.value; desenhar(); });
+    raiz.querySelector('#dash-atualizar').addEventListener('click', () => { recarregar(); render(raiz, ctx); });
     raiz.querySelector('#dash-csv').addEventListener('click', () => {
       const tb = raiz.querySelector('section.lista table');
-      if (!tb) { ui.toast('Esta lista está vazia.'); return; }
-      const csv = [...tb.rows].map((r) => [...r.cells].map((c) => `"${c.innerText
-        .replace(/\s*\n\s*/g, ' ').replace(/"/g, '""').trim()}"`).join(';')).join('\r\n');
+      if (!tb) { ui.toast('Abra uma lista para exportar.'); return; }
+      const csv = [...tb.rows].map((r) => [...r.cells].map((c) => `"${c.innerText.replace(/\s*\n\s*/g, ' ').replace(/"/g, '""').trim()}"`).join(';')).join('\r\n');
       const a = document.createElement('a');
       a.href = URL.createObjectURL(new Blob(['\ufeff' + csv], { type: 'text/csv;charset=utf-8' }));
       a.download = `dashboard-${aba}-${new Date().toISOString().slice(0, 10)}.csv`;
-      a.click();
-      URL.revokeObjectURL(a.href);
+      a.click(); URL.revokeObjectURL(a.href);
     });
     for (const b of raiz.querySelectorAll('.aba')) {
       b.addEventListener('click', () => { aba = b.dataset.aba; desenhar(); });
