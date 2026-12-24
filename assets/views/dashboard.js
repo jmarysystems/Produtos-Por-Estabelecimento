@@ -152,7 +152,7 @@ function analisar(ppe, produtos, categorias, vendas) {
         need -= q;
         const custo = o.custo || d.custo || o.preco || d.preco;
         transferencias.push({
-          sku: d.sku, descricao: d.descricao, categoria: d.categoria,
+          produto_id: pid, sku: d.sku, descricao: d.descricao, categoria: d.categoria,
           origem_id: o.loja_id, origem: o.loja, destino_id: d.loja_id, destino: d.loja,
           estoque_origem: o.estoque, cob_origem: o.cobertura,
           estoque_destino: d.estoque, cob_destino: d.cobertura,
@@ -295,6 +295,35 @@ const CSS = `
 .dash .hbr .val{text-align:right;color:var(--mut);font-size:12px}
 .dash .leg{display:flex;gap:14px;flex-wrap:wrap;font-size:12px;color:var(--mut);margin-bottom:6px}
 .dash .leg i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:5px}
+.dash .rup-topo{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:12px;flex-wrap:wrap}
+.dash .rup-topo h2{margin:0;font-size:20px}
+.dash .rup-acoes{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.dash .rup-lojas{display:flex;gap:4px;border-bottom:2px solid #d7e1ee;margin-bottom:10px;flex-wrap:wrap}
+.dash .rup-loja{background:transparent;border:0;border-bottom:3px solid transparent;padding:10px 18px;font-size:15px;font-weight:600;color:#5b6b80;cursor:pointer}
+.dash .rup-loja:hover{color:#2563eb}
+.dash .rup-loja.ativa{color:#2563eb;border-bottom-color:#2563eb}
+.dash .rup-pilulas{display:flex;gap:8px;flex-wrap:wrap;margin:4px 0 14px}
+.dash .rup-pilula{border:1px solid var(--line);background:#fff;border-radius:8px;padding:5px 10px;font-size:.85rem;cursor:pointer;font-weight:600}
+.dash .rup-pilula-on{background:#2563eb;color:#fff;border-color:#2563eb}
+.dash .rup-kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:10px;margin-bottom:14px}
+.dash .rup-kpi{background:#f4f8fd;border:1px solid var(--line);border-left:4px solid #2563eb;border-radius:10px;padding:10px 14px}
+.dash .rup-kpi-r{border-left-color:#dc2626}
+.dash .rup-kpi span{display:block;font-size:12px;color:var(--mut);text-transform:uppercase;letter-spacing:.3px}
+.dash .rup-kpi b{font-size:22px;color:#0b2a4a}
+.dash .rup-filtros{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:14px}
+.dash .rup-campo{display:flex;flex-direction:column;gap:5px;margin-bottom:12px}
+.dash .rup-campo>span{font-size:.82rem;color:var(--mut);font-weight:600}
+.dash .rup-campo input,.dash .rup-campo select{font:inherit;padding:8px 10px;border:1px solid var(--line);border-radius:8px}
+.dash .rup-rolagem{max-height:65vh;overflow:auto}
+.dash .rup-rolagem thead th{position:sticky;top:0;z-index:1;background:#fff}
+.dash .rup-ok{color:#059669;font-weight:600}
+.dash .rup-zero{color:#d97706;font-weight:700}
+.dash .rup-neg{color:#dc2626;font-weight:700}
+.dash .rup-nc{color:#94a3b8;font-size:12px}
+.dash .badge{display:inline-block;padding:2px 10px;border-radius:999px;font-size:12px;font-weight:700;white-space:nowrap}
+.dash .badge-vermelho{background:#fbe3e1;color:#b91c1c}
+.dash .badge-amarelo{background:#fdf3d3;color:#8a6a00}
+.dash .badge-verde{background:#dff3e7;color:#047857}
 `;
 
 const pct = (a, b) => (b > 0 ? `${nu((a / b) * 100, 1)}%` : '—');
@@ -467,6 +496,256 @@ export async function render(raiz, ctx) {
     })(),
   });
 
+
+  // ---- Abas Top 20 no modelo "Maiores QTD's Rupturas" (Pedido de Transferência) ----
+  const CURTO = ['LOJA 01', 'LOJA 02', 'LOJA 03', 'LOJA 04'];
+  const LOJAS_UP = ['LOJA 01 - JERUSALEM', 'LOJA 02 - SANTANA', 'LOJA 03 - FLUMINENSE', 'LOJA 04 - ARACAPÉ'];
+  const IDX_LOJA = Object.fromEntries(LOJAS.map(([id], i) => [id, i]));
+  const estoque4 = new Map();
+  for (const i of A.itens) {
+    if (!estoque4.has(i.produto_id)) estoque4.set(i.produto_id, [null, null, null, null]);
+    estoque4.get(i.produto_id)[IDX_LOJA[i.loja_id]] = i.estoque;
+  }
+  const e4 = (pid) => estoque4.get(pid) || [null, null, null, null];
+  const RUP_CFG = {
+    'excesso-transf': {
+      titulo: 'Top 20 Excessos para Transferir',
+      intro: 'Top 20 excessos de maiores valores (cobertura > 45 dias) na loja de origem que podem sair para cobrir ruptura (cobertura < 5 dias) na loja comparada.',
+      rotuloQtd: 'Qtd transferir', prefixo: 'top20-excessos-transferir',
+    },
+    'ruptura-transf': {
+      titulo: 'Top 20 Rupturas para Transferir',
+      intro: 'Top 20 rupturas de alto giro (cobertura < 5 dias, maior venda média diária primeiro) na loja comparada que podem ser resolvidas com transferência da loja de origem, sem comprar.',
+      rotuloQtd: 'Qtd transferir', prefixo: 'top20-rupturas-transferir',
+    },
+    'ruptura-compra': {
+      titulo: 'Top 20 Rupturas para Comprar',
+      intro: 'Top 20 rupturas de alto giro (cobertura < 5 dias, maior venda média diária primeiro) na loja de origem sem transferência suficiente: compra sugerida até 5 dias de cobertura. A loja comparada mostra o estoque dela para conferência.',
+      rotuloQtd: 'Qtd comprar', prefixo: 'top20-rupturas-comprar',
+    },
+  };
+  const rupEstado = {
+    'excesso-transf': { x: 0, y: 1, busca: '', cat: '' },
+    'ruptura-transf': { x: 0, y: 1, busca: '', cat: '' },
+    'ruptura-compra': { x: 0, y: 1, busca: '', cat: '' },
+  };
+  const situacaoDe = (estoque) => (estoque < 0
+    ? ['Negativo', 'badge-vermelho'] : estoque === 0
+      ? ['Zerado', 'badge-amarelo'] : ['Ruptura', 'badge-amarelo']);
+  const celulaEstoque = (v) => {
+    if (v === null || v === undefined) return '<span class="rup-nc">não cadastrado</span>';
+    if (v < 0) return `<span class="rup-neg">${nu(v, 3)}</span>`;
+    if (v === 0) return '<span class="rup-zero">0</span>';
+    return `<span class="rup-ok">${nu(v, 3)}</span>`;
+  };
+  function linhasRup(id, x, y) {
+    if (id === 'excesso-transf') {
+      return A.transferencias
+        .filter((t) => IDX_LOJA[t.origem_id] === x && IDX_LOJA[t.destino_id] === y)
+        .slice(0, 20)
+        .map((t) => ({ sku: t.sku, desc: t.descricao, cat: t.categoria, e: e4(t.produto_id),
+          qtd: t.qtd, custo: t.custo, valor: t.valor, estoqueRef: t.estoque_destino }));
+    }
+    if (id === 'ruptura-transf') {
+      return A.rupturaTransf
+        .filter((i) => IDX_LOJA[i.loja_id] === y
+          && i.origens.some((o) => IDX_LOJA[o.origem_id] === x))
+        .slice(0, 20)
+        .map((i) => {
+          const qtd = i.origens.filter((o) => IDX_LOJA[o.origem_id] === x)
+            .reduce((s2, o) => s2 + o.qtd, 0);
+          return { sku: i.sku, desc: i.descricao, cat: i.categoria, e: e4(i.produto_id),
+            qtd, custo: i.custo, valor: qtd * i.custo, estoqueRef: i.estoque };
+        });
+    }
+    return A.compra.filter((i) => IDX_LOJA[i.loja_id] === x).slice(0, 20)
+      .map((i) => ({ sku: i.sku, desc: i.descricao, cat: i.categoria, e: e4(i.produto_id),
+        qtd: i.qtd_sugerida, custo: i.custo, valor: i.valor_compra, estoqueRef: i.estoque }));
+  }
+  function esqueletoRup(id) {
+    const cfg = RUP_CFG[id];
+    const quando = carregadoEm
+      ? carregadoEm.toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'medium' }) : '—';
+    return `<div class="rup-topo"><h2>${ui.esc(cfg.titulo)}</h2>
+        <div class="rup-acoes"><span class="mut" id="rup-status">Atualizado em ${quando}</span>
+          <button type="button" class="btn" id="rup-atualizar">Atualizar agora</button>
+          <button type="button" class="btn" id="rup-externo">Gerar Externo</button></div></div>
+      <p class="mut">${ui.esc(cfg.intro)} Não considera HORTIFRUTI, SKUs 100255/100104 e descrição começando com TX.</p>
+      <div class="rup-lojas" id="rup-lojas"></div>
+      <div class="rup-pilulas" id="rup-comp"></div>
+      <div class="rup-kpis" id="rup-kpis"></div>
+      <div class="rup-filtros">
+        <label class="rup-campo"><span>Buscar</span>
+          <input type="search" id="rup-busca" placeholder="Código ou descrição" autocomplete="off"></label>
+        <label class="rup-campo"><span>Categoria</span>
+          <select id="rup-cat"><option value="">Todas</option></select></label>
+        <div class="rup-campo"><span>&nbsp;</span>
+          <button type="button" class="btn" id="rup-csv" style="margin:0;align-self:flex-start">Exportar CSV</button></div>
+      </div>
+      <div class="rolagem rup-rolagem"><table>
+        <thead id="rup-thead"></thead><tbody id="rup-tbody"></tbody></table></div>
+      <p class="mut" style="margin-top:10px">Ruptura = cobertura menor que 5 dias (estoque ÷ venda média diária set–nov/2026).
+        Estoque negativo indica divergência a conferir.</p>`;
+  }
+  function montarRup(id) {
+    const cfg = RUP_CFG[id];
+    const st = rupEstado[id];
+    const q = (sel) => raiz.querySelector(sel);
+    if (!q('#rup-lojas')) return;
+    const destinos = (x) => [0, 1, 2, 3].filter((i) => i !== x);
+    const atual = () => linhasRup(id, st.x, st.y);
+    const filtrada = () => {
+      const termo = st.busca.trim().toLowerCase();
+      return atual().map((p, i) => ({ p, rk: i + 1 }))
+        .filter(({ p }) => (!st.cat || p.cat === st.cat)
+          && (!termo || p.sku.toLowerCase().includes(termo)
+            || p.desc.toLowerCase().includes(termo)));
+    };
+    function desenharTabela() {
+      const outros = destinos(st.x).filter((i) => i !== st.y);
+      q('#rup-tbody').innerHTML = filtrada().map(({ p, rk }) => {
+        const [sit, classe] = situacaoDe(p.estoqueRef);
+        return `<tr><td>${rk}</td><td>${ui.esc(p.sku)}</td><td>${ui.esc(p.desc)}</td>
+          <td>${ui.esc(p.cat)}</td>
+          <td class="r"><strong>${p.e[st.x] == null ? '<span class="rup-nc">não cadastrado</span>' : nu(p.e[st.x], 3)}</strong></td>
+          <td class="r">${celulaEstoque(p.e[st.y])}</td>
+          <td><span class="badge ${classe}">${sit}</span></td>
+          <td class="r">${nu(p.qtd, 3)}</td><td class="r">${brl(p.custo)}</td>
+          <td class="r">${brl(p.valor)}</td>
+          <td class="r">${celulaEstoque(p.e[outros[0]])}</td>
+          <td class="r">${celulaEstoque(p.e[outros[1]])}</td></tr>`;
+      }).join('') || '<tr><td colspan="12">Nenhum produto encontrado.</td></tr>';
+    }
+    function desenharRup(redefinirFiltros) {
+      q('#rup-lojas').innerHTML = LOJAS_UP.map((n, i) =>
+        `<button type="button" class="rup-loja ${i === st.x ? 'ativa' : ''}" data-x="${i}">${n}</button>`).join('');
+      q('#rup-comp').innerHTML = destinos(st.x).map((y) =>
+        `<button type="button" class="rup-pilula ${y === st.y ? 'rup-pilula-on' : ''}" data-y="${y}">${CURTO[st.x]} x ${CURTO[y]}</button>`).join('');
+      const L = atual();
+      const compra = id === 'ruptura-compra';
+      const totalX = L.reduce((s2, p) => s2 + (p.e[st.x] || 0), 0);
+      const neg = L.filter((p) => p.estoqueRef < 0).length;
+      q('#rup-kpis').innerHTML = `
+        <div class="rup-kpi"><span>Produtos no ranking</span><b>${L.length}</b></div>
+        <div class="rup-kpi"><span>Estoque total em ${CURTO[st.x]}</span><b>${nu(totalX, 3)}</b></div>
+        <div class="rup-kpi rup-kpi-r"><span>Em ruptura em ${CURTO[compra ? st.x : st.y]}</span><b>${L.length}</b></div>
+        <div class="rup-kpi rup-kpi-r"><span>Negativos em ${CURTO[compra ? st.x : st.y]}</span><b>${neg}</b></div>`;
+      const sel = q('#rup-cat');
+      const cats = [...new Set(L.map((p) => p.cat))].sort();
+      sel.innerHTML = '<option value="">Todas</option>'
+        + cats.map((c) => `<option value="${ui.esc(c)}">${ui.esc(c || 'SEM CATEGORIA')}</option>`).join('');
+      if (redefinirFiltros) { st.busca = ''; st.cat = ''; q('#rup-busca').value = ''; }
+      sel.value = cats.includes(st.cat) ? st.cat : '';
+      const outros = destinos(st.x).filter((i) => i !== st.y);
+      q('#rup-thead').innerHTML = `<tr><th>#</th><th>Código</th><th>Descrição</th><th>Categoria</th>
+        <th class="r">Estoque ${CURTO[st.x]}</th><th class="r">Estoque ${CURTO[st.y]}</th><th>Situação</th>
+        <th class="r">${cfg.rotuloQtd}</th><th class="r">Custo</th><th class="r">Valor</th>
+        <th class="r">${CURTO[outros[0]]}</th><th class="r">${CURTO[outros[1]]}</th></tr>`;
+      desenharTabela();
+    }
+    q('#rup-lojas').addEventListener('click', (ev) => {
+      const b = ev.target.closest('[data-x]');
+      if (!b) return;
+      st.x = Number(b.dataset.x);
+      st.y = destinos(st.x)[0];
+      desenharRup(true);
+    });
+    q('#rup-comp').addEventListener('click', (ev) => {
+      const b = ev.target.closest('[data-y]');
+      if (!b) return;
+      st.y = Number(b.dataset.y);
+      desenharRup(true);
+    });
+    q('#rup-busca').addEventListener('input', (ev) => { st.busca = ev.target.value; desenharTabela(); });
+    q('#rup-cat').addEventListener('change', (ev) => { st.cat = ev.target.value; desenharTabela(); });
+    q('#rup-atualizar').addEventListener('click', () => { recarregar(); render(raiz, ctx); });
+    q('#rup-csv').addEventListener('click', () => {
+      const cab = ['Rank', 'Codigo', 'Descricao', 'Categoria', `Estoque ${CURTO[st.x]}`,
+        `Estoque ${CURTO[st.y]}`, 'Situacao', cfg.rotuloQtd, 'Custo', 'Valor'];
+      const dados = filtrada().map(({ p, rk }) => [rk, p.sku, p.desc, p.cat, p.e[st.x], p.e[st.y],
+        situacaoDe(p.estoqueRef)[0], p.qtd, p.custo, p.valor]);
+      const csv = [cab, ...dados].map((l) => l.map((c) =>
+        `"${String(c ?? '').replace(/"/g, '""').replace(/^(-?\d+)\.(\d+)$/, '$1,$2')}"`).join(';')).join('\n');
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(new Blob([`\ufeff${csv}`], { type: 'text/csv;charset=utf-8' }));
+      a.download = `${cfg.prefixo}_${CURTO[st.x]}_x_${CURTO[st.y]}.csv`.replace(/ /g, '');
+      a.click();
+      URL.revokeObjectURL(a.href);
+    });
+    q('#rup-externo').addEventListener('click', async () => {
+      const botao = q('#rup-externo');
+      const status = q('#rup-status');
+      const abaExt = window.open('about:blank', '_blank');
+      if (abaExt) abaExt.document.write('<p style="font-family:system-ui;padding:24px">Gerando relatório externo…</p>');
+      botao.disabled = true;
+      try {
+        status.textContent = 'Publicando no GitHub…';
+        const outros = destinos(st.x).filter((i) => i !== st.y);
+        const linhasHtml = filtrada().map(({ p, rk }) => `<tr><td>${rk}</td><td>${ui.esc(p.sku)}</td>
+          <td>${ui.esc(p.desc)}</td><td>${ui.esc(p.cat)}</td>
+          <td class="n">${p.e[st.x] == null ? 'não cadastrado' : nu(p.e[st.x], 3)}</td>
+          <td class="n">${p.e[st.y] == null ? 'não cadastrado' : nu(p.e[st.y], 3)}</td>
+          <td>${situacaoDe(p.estoqueRef)[0]}</td><td class="n">${nu(p.qtd, 3)}</td>
+          <td class="n">${brl(p.custo)}</td><td class="n">${brl(p.valor)}</td>
+          <td class="n">${p.e[outros[0]] == null ? 'não cadastrado' : nu(p.e[outros[0]], 3)}</td>
+          <td class="n">${p.e[outros[1]] == null ? 'não cadastrado' : nu(p.e[outros[1]], 3)}</td></tr>`).join('');
+        const html = `<!doctype html><html lang="pt-BR"><head><meta charset="utf-8">
+          <meta name="viewport" content="width=device-width,initial-scale=1">
+          <title>${ui.esc(cfg.titulo)} — ${CURTO[st.x]} x ${CURTO[st.y]}</title>
+          <style>body{font-family:system-ui;margin:24px;color:#0f172a}table{width:100%;border-collapse:collapse;font-size:13px}
+          th,td{padding:8px;border-bottom:1px solid #e2e8f0;text-align:left}th{text-transform:uppercase;font-size:11px;color:#64748b}
+          .n{text-align:right}.sub{color:#64748b}</style></head><body>
+          <h2>${ui.esc(cfg.titulo)} — ${CURTO[st.x]} x ${CURTO[st.y]}</h2>
+          <p class="sub">${ui.esc(cfg.intro)} Gerado em ${new Date().toLocaleString('pt-BR')}.</p>
+          <table><thead><tr><th>#</th><th>Código</th><th>Descrição</th><th>Categoria</th>
+          <th class="n">Estoque ${CURTO[st.x]}</th><th class="n">Estoque ${CURTO[st.y]}</th><th>Situação</th>
+          <th class="n">${cfg.rotuloQtd}</th><th class="n">Custo</th><th class="n">Valor</th>
+          <th class="n">${CURTO[outros[0]]}</th><th class="n">${CURTO[outros[1]]}</th></tr></thead>
+          <tbody>${linhasHtml}</tbody></table></body></html>`;
+        const { data, error } = await sb.from('config_publicacao')
+          .select('github_token').eq('id', 1).maybeSingle();
+        if (error || !data || !data.github_token) {
+          throw new Error('Sem permissão ou token de publicação não configurado.');
+        }
+        const d = new Date();
+        const dois = (n) => String(n).padStart(2, '0');
+        const nome = `${cfg.prefixo}-${d.getFullYear()}${dois(d.getMonth() + 1)}${dois(d.getDate())}-${dois(d.getHours())}${dois(d.getMinutes())}${dois(d.getSeconds())}.html`;
+        const bytes = new TextEncoder().encode(html);
+        let binario = '';
+        for (let i = 0; i < bytes.length; i += 8192) {
+          binario += String.fromCharCode.apply(null, bytes.subarray(i, i + 8192));
+        }
+        const resp = await fetch(`https://api.github.com/repos/jmarysystems/temporario/contents/${nome}`, {
+          method: 'PUT',
+          headers: { Authorization: `Bearer ${data.github_token}`,
+            Accept: 'application/vnd.github+json', 'Content-Type': 'application/json' },
+          body: JSON.stringify({ message: `Relatório ${nome}`, content: btoa(binario) }),
+        });
+        if (!resp.ok) {
+          const erroGit = await resp.json().catch(() => ({}));
+          throw new Error(erroGit.message || `GitHub ${resp.status}`);
+        }
+        const url = `https://www.jmarysystems.com.br/temporario/${nome}`;
+        status.textContent = 'Aguardando o link ficar disponível…';
+        const limite = Date.now() + 180000;
+        let ok = false;
+        while (Date.now() < limite && !ok) {
+          try { ok = (await fetch(`${url}?v=${Date.now()}`, { cache: 'no-store' })).ok; } catch (e) { /* publicando */ }
+          if (!ok) await new Promise((r) => { setTimeout(r, 5000); });
+        }
+        if (abaExt) abaExt.location.href = url;
+        status.textContent = ok ? `Relatório externo gerado: ${url}`
+          : `Publicado, mas o link ainda está atualizando: ${url}`;
+      } catch (erro) {
+        if (abaExt) abaExt.close();
+        status.textContent = `Não foi possível gerar o externo: ${erro.message}`;
+      } finally {
+        botao.disabled = false;
+      }
+    });
+    desenharRup(false);
+  }
+
   function conteudoAba(L) {
     if (aba === 'preco-zero') {
       const lista = L['preco-zero'];
@@ -498,38 +777,7 @@ export async function render(raiz, ctx) {
         + (lista.length > 200
           ? `<p class="mut">Mostrando os 200 piores de ${nu(lista.length)} itens.</p>` : '');
     }
-    if (aba === 'excesso-transf') {
-      return `<p class="mut">Excessos de maiores valores (cobertura &gt; 45 dias) que podem
-        sair da loja de origem para cobrir ruptura em outra loja.</p>` + tabela(
-          [{ t: 'SKU / Descrição' }, { t: 'Origem (excesso)' },
-           { t: 'Destino (ruptura)' }, { t: 'Qtd transferir', r: 1 },
-           { t: 'Custo', r: 1 }, { t: 'Valor', r: 1 }],
-          L['excesso-transf'].map((t) => `<tr>${tdProduto(t)}
-            <td>${ui.esc(t.origem)}<br><span class="mut">estoque ${nu(t.estoque_origem, 3)}
-              · ${cobFmt(t.cob_origem)}</span></td>
-            <td>${ui.esc(t.destino)}<br><span class="mut">estoque ${nu(t.estoque_destino, 3)}
-              · ${cobFmt(t.cob_destino)}</span></td>
-            <td class="r">${nu(t.qtd, 3)}</td><td class="r">${brl(t.custo)}</td>
-            <td class="r">${brl(t.valor)}</td></tr>`));
-    }
-    if (aba === 'ruptura-transf') {
-      return `<p class="mut">Rupturas de alto giro (cobertura &lt; 5 dias, maior venda média diária primeiro) que podem ser
-        resolvidas com transferência de outra loja, sem comprar.</p>` + tabela(
-          [{ t: 'SKU / Descrição' }, { t: 'Origem (excesso)' },
-           { t: 'Destino (ruptura)' }, { t: 'Estoque destino', r: 1 },
-           { t: 'Cobertura', r: 1 }, { t: 'Venda média/dia', r: 1 }, { t: 'Necessidade 5 dias', r: 1 },
-           { t: 'Recebe via transferência', r: 1 }, { t: 'Valor', r: 1 }],
-          L['ruptura-transf'].map((i) => `<tr>${tdProduto(i)}
-            <td>${i.origens.map((o) => `${ui.esc(o.origem)}<br>
-              <span class="mut">estoque ${nu(o.estoque_origem, 3)} · ${cobFmt(o.cob_origem)}
-              · envia ${nu(o.qtd, 3)}</span>`).join('<br>')}</td>
-            <td>${ui.esc(i.loja)}</td>
-            <td class="r">${nu(i.estoque, 3)}</td><td class="r">${cobFmt(i.cobertura)}</td>
-            <td class="r">${nu(i.media, 3)}</td>
-            <td class="r">${nu(i.necessidade, 3)}</td>
-            <td class="r pos">${nu(i.recebido, 3)}</td>
-            <td class="r">${brl(i.valor_recebido)}</td></tr>`));
-    }
+    if (RUP_CFG[aba]) return esqueletoRup(aba);
     if (aba === 'top-vendas' || aba === 'curva-a-venda') {
       const lista = L[aba];
       const ehCurva = aba === 'curva-a-venda';
@@ -567,16 +815,7 @@ export async function render(raiz, ctx) {
           (dezembro ainda parcial, sem valor de venda carregado). Respeita os filtros de Loja e Categoria acima.</p>
       </div>`;
     }
-    return `<p class="mut">Rupturas de alto giro (cobertura &lt; 5 dias, maior venda média diária primeiro) sem transferência
-      suficiente: compra sugerida até 5 dias de cobertura.</p>` + tabela(
-        [{ t: 'SKU / Descrição' }, { t: 'Loja' }, { t: 'Estoque', r: 1 },
-         { t: 'Cobertura', r: 1 }, { t: 'Venda média/dia', r: 1 },
-         { t: 'Qtd comprar', r: 1 }, { t: 'Custo', r: 1 }, { t: 'Valor', r: 1 }],
-        L['ruptura-compra'].map((i) => `<tr>${tdProduto(i)}<td>${ui.esc(i.loja)}</td>
-          <td class="r">${nu(i.estoque, 3)}</td><td class="r">${cobFmt(i.cobertura)}</td>
-          <td class="r">${nu(i.media, 3)}</td>
-          <td class="r">${nu(i.qtd_sugerida, 3)}</td><td class="r">${brl(i.custo)}</td>
-          <td class="r">${brl(i.valor_compra)}</td></tr>`));
+    return '';
   }
 
   function graficos() {
@@ -793,6 +1032,7 @@ export async function render(raiz, ctx) {
     for (const b of raiz.querySelectorAll('.aba')) {
       b.addEventListener('click', () => { aba = b.dataset.aba; desenhar(); });
     }
+    if (RUP_CFG[aba]) montarRup(aba);
   }
   desenhar();
 }
