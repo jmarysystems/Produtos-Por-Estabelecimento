@@ -477,6 +477,7 @@ export async function render(raiz, ctx) {
   let lojaFiltro = '';
   let categoriaFiltro = '';
   let aba = 'resumo';
+  let curvaAtual = null;
 
   const ABAS = [
     ['resumo', 'Resumo'],
@@ -846,10 +847,11 @@ export async function render(raiz, ctx) {
       };
       const totaisEst = [0,1,2,3].map((n) => lista.reduce((s2,i)=>s2+(estoquesDe(i)[n]||0),0));
       const totalEst = totaisEst.reduce((a,b)=>a+b,0);
+      curvaAtual = { lista, perf, total, lojasEnc, totaisEst, totalEst };
       return `<div class="card">
         <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px">
           <h3 style="margin:0">Curva A da Holding ${perf ? 'Perfumaria' : 'Geral'} — setembro a novembro de 2026</h3>
-          <span class="mut">${nu(lista.length)} de ${nu(lista.length)} produto(s)</span>
+          <span style="display:flex;align-items:center;gap:8px;flex-wrap:wrap"><span class="mut">${nu(lista.length)} de ${nu(lista.length)} produto(s)</span><button type="button" class="btn" id="curva-imprimir">Imprimir relatório</button><button type="button" class="btn" id="curva-exportar">Exportar Excel</button></span>
         </div>
         <p class="mut">${nu(lista.length)} SKUs concentram 80% do valor de venda (${brl(lista.reduce((s2,i)=>s2+i.valor,0))} de ${brl(total)}), todas as lojas${perf ? ', só categoria PERFUMARIA' : ''}. Preço de Venda: preço on-line mais frequente nas lojas. Estoques atuais por loja.</p>
         <div class="rolagem rup-rolagem"><table class="curva-encarte">
@@ -1046,6 +1048,83 @@ export async function render(raiz, ctx) {
     </section>`;
   }
 
+  function linhasCurva() {
+    return (curvaAtual?.lista || []).map((i, n) => {
+      const est = e4(i.produto_id);
+      return { n: n + 1, i, est, tot: est.reduce((a, v) => a + (v || 0), 0), foto: imagens?.get(i.produto_id) };
+    });
+  }
+  function imprimirCurva() {
+    if (!curvaAtual?.lista?.length) { ui.toast('Nada para imprimir.', 'erro'); return; }
+    const { lista, perf, total, lojasEnc, totaisEst, totalEst } = curvaAtual;
+    const titulo = `Curva A da Holding ${perf ? 'Perfumaria' : 'Geral'} — setembro a novembro de 2026`;
+    const estFmt = (v) => v == null ? 'não cadastrado' : `<span style="color:${v < 0 ? '#c62828' : v > 0 ? '#00897b' : '#ef6c00'};font-weight:700">${nu(v, 2)}</span>`;
+    const linhas = linhasCurva().map(({ n, i, est, tot, foto }) => `<tr><td><b>${n}</b></td>
+      <td class="foto">${foto ? `<img src="${ui.esc(foto)}" alt="" referrerpolicy="no-referrer">` : '—'}</td>
+      <td class="mono">${ui.esc(i.sku)}</td><td class="mono">${ui.esc(i.ean || '—')}</td>
+      <td>${ui.esc(i.descricao)}<br><span class="sub">${ui.esc(i.categoria)}</span></td>
+      <td>${ui.esc(i.unidade || '')}</td><td class="num">${i.preco ? brl(i.preco) : '—'}</td>
+      ${est.map((v) => `<td class="num">${estFmt(v)}</td>`).join('')}
+      <td class="num">${estFmt(tot)}</td><td class="num">${nu(i.qtd, 1)}</td>
+      <td class="num">${nu(i.participacao_pct, 2)}%</td><td class="num"><b>${brl(i.valor)}</b></td></tr>`).join('');
+    const html = `<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><title>${titulo}</title><style>
+      *{box-sizing:border-box}body{margin:0;padding:24px 26px;font-family:"Segoe UI",Arial,sans-serif;color:#111827;font-size:11px}
+      h1{font-size:20px;margin:0 0 4px;color:#0f2744}.sub{color:#6b7280;font-size:10px}
+      .topo{display:flex;justify-content:space-between;align-items:flex-start;border-bottom:2px solid #0f2744;padding-bottom:10px;margin-bottom:14px}
+      .direita{text-align:right;font-size:10px;line-height:1.5}table{width:100%;border-collapse:collapse}
+      th,td{border:1px solid #d1d5db;padding:4px 6px;text-align:left}th{background:#0f2744;color:#fff;font-size:8.5px;text-transform:uppercase}
+      th .sub{color:#c7d2fe}.num{text-align:right;font-variant-numeric:tabular-nums}.mono{font-family:ui-monospace,Consolas,monospace}
+      td.foto{text-align:center}td.foto img{width:34px;height:34px;object-fit:contain}tfoot th{background:#e5e7eb;color:#111827}
+      .rodape{margin-top:10px;font-size:8.5px;color:#6b7280}@page{size:A4 landscape;margin:10mm}</style></head><body>
+      <div class="topo"><div><h1>${titulo}</h1><div class="sub">${nu(lista.length)} SKUs concentram 80% do valor de venda (${brl(lista.reduce((s2,i)=>s2+i.valor,0))} de ${brl(total)}), todas as lojas${perf ? ', só categoria PERFUMARIA' : ''}. Preço de Venda: preço on-line mais frequente nas lojas. Estoques atuais por loja.</div></div>
+      <div class="direita">Emissão: <strong>${new Date().toLocaleDateString('pt-BR')}</strong><br>Base: ${lista.length} produtos</div></div>
+      <table><thead><tr><th>#</th><th>Foto</th><th>SKU</th><th>EAN</th><th>Descrição</th><th>Un.</th><th class="num">Preço de Venda</th>
+      ${lojasEnc.map(([a,b]) => `<th class="num">${a}<br><span class="sub">${b} · ESTOQUE</span></th>`).join('')}
+      <th class="num">Total</th><th class="num">Qtde Vendida</th><th class="num">% Participação</th><th class="num">Venda</th></tr></thead>
+      <tbody>${linhas}</tbody><tfoot><tr><th colspan="7" class="num">Total (${nu(lista.length)} itens)</th>
+      ${totaisEst.map((v) => `<th class="num">${estFmt(v)}</th>`).join('')}<th class="num">${estFmt(totalEst)}</th>
+      <th class="num">${nu(lista.reduce((s2,i)=>s2+i.qtd,0),1)}</th><th class="num">${nu(lista.reduce((s2,i)=>s2+i.participacao_pct,0),2)}%</th>
+      <th class="num">${brl(lista.reduce((s2,i)=>s2+i.valor,0))}</th></tr></tfoot></table>
+      <div class="rodape">Documento gerado pelo Dashboard de Produtos por Estabelecimento em ${new Date().toLocaleString('pt-BR')}.</div>
+      <script>window.onload=function(){window.print();};<\/script></body></html>`;
+    const janela = window.open('', '_blank');
+    if (!janela) { ui.toast('Libere pop-ups para imprimir.', 'erro'); return; }
+    janela.document.write(html); janela.document.close();
+  }
+  async function exportarCurva(botao) {
+    if (!curvaAtual?.lista?.length) { ui.toast('Nada para exportar.', 'erro'); return; }
+    botao.disabled = true;
+    try {
+      const { lista, perf, lojasEnc } = curvaAtual;
+      const dados = [['#','SKU','EAN','Descrição','Categoria','Un.','Preço de Venda',
+        ...lojasEnc.map(([a,b]) => `${a} - ${b} Estoque`), 'Total Estoque','Qtde Vendida','% Participação','Venda']];
+      for (const { n, i, est, tot } of linhasCurva()) {
+        dados.push([n, i.sku, i.ean || '', i.descricao || '', i.categoria || '', i.unidade || '',
+          i.preco || '', ...est.map((v) => v ?? ''), tot, i.qtd, i.participacao_pct / 100, i.valor]);
+      }
+      const XLSX = await import('https://cdn.sheetjs.com/xlsx-0.20.3/package/xlsx.mjs');
+      const planilha = XLSX.utils.aoa_to_sheet(dados);
+      planilha['!cols'] = [{wch:6},{wch:12},{wch:16},{wch:48},{wch:18},{wch:6},{wch:14},
+        ...lojasEnc.map(() => ({wch:18})), {wch:14},{wch:14},{wch:14},{wch:16}];
+      for (let r = 2; r <= dados.length; r++) {
+        if (planilha[`G${r}`]) planilha[`G${r}`].z = '"R$" #,##0.00';
+        for (const c of ['H','I','J','K','L']) if (planilha[`${c}${r}`]) planilha[`${c}${r}`].z = '#,##0.00';
+        if (planilha[`M${r}`]) planilha[`M${r}`].z = '#,##0.0';
+        if (planilha[`N${r}`]) planilha[`N${r}`].z = '0.00%';
+        if (planilha[`O${r}`]) planilha[`O${r}`].z = '"R$" #,##0.00';
+      }
+      const livro = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(livro, planilha, perf ? 'Curva A Perfumaria' : 'Curva A Geral');
+      const bytes = XLSX.write(livro, { bookType: 'xlsx', type: 'array' });
+      const url = URL.createObjectURL(new Blob([bytes], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }));
+      const a = document.createElement('a'); a.href = url;
+      a.download = `curva-a-holding-${perf ? 'perfumaria' : 'geral'}-${new Date().toISOString().slice(0,10)}.xlsx`;
+      a.click(); URL.revokeObjectURL(url);
+      ui.toast(`${lista.length} produto(s) exportado(s).`);
+    } catch (erro) { ui.toast(erro.message, 'erro'); }
+    finally { botao.disabled = false; }
+  }
+
   function desenhar() {
     const L = listas();
     const resumo = aba === 'resumo';
@@ -1101,6 +1180,9 @@ export async function render(raiz, ctx) {
       b.addEventListener('click', () => { aba = b.dataset.aba; desenhar(); });
     }
     if (RUP_CFG[aba]) montarRup(aba);
+    raiz.querySelector('#curva-imprimir')?.addEventListener('click', imprimirCurva);
+    const btnExp = raiz.querySelector('#curva-exportar');
+    if (btnExp) btnExp.addEventListener('click', () => exportarCurva(btnExp));
   }
   desenhar();
 }
