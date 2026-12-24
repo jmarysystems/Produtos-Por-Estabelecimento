@@ -839,6 +839,11 @@ export async function render(raiz, ctx) {
       const total = lista[0]?.total_holding || 0;
       const lojasEnc = [['LOJA 01','JERUSALEM'],['LOJA 02','SANTANA'],['LOJA 03','FLUMINENSE'],['LOJA 04','ARACAPÉ']];
       const estoquesDe = (i) => e4(i.produto_id);
+      const estoqueFmt = (v) => {
+        if (v == null) return '<span class="rup-nc">não cadastrado</span>';
+        const cor = v < 0 ? '#c62828' : v > 0 ? '#00897b' : '#ef6c00';
+        return `<span style="color:${cor};font-weight:700">${nu(v,3)}</span>`;
+      };
       const totaisEst = [0,1,2,3].map((n) => lista.reduce((s2,i)=>s2+(estoquesDe(i)[n]||0),0));
       const totalEst = totaisEst.reduce((a,b)=>a+b,0);
       return `<div class="card">
@@ -864,13 +869,13 @@ export async function render(raiz, ctx) {
             <td class="sku">${ui.esc(i.sku)}</td><td>${ui.esc(i.ean||'—')}</td>
             <td>${ui.esc(i.descricao)}<br><span class="mut">${ui.esc(i.categoria)}</span></td>
             <td>${ui.esc(i.unidade||'')}</td><td class="r">${i.preco?brl(i.preco):'—'}</td>
-            ${est.map((v)=>`<td class="r">${v==null?'<span class="rup-nc">não cadastrado</span>':nu(v,3)}</td>`).join('')}
-            <td class="r"><b>${nu(tot,3)}</b></td><td class="r">${nu(i.qtd,1)}</td>
+            ${est.map((v)=>`<td class="r">${estoqueFmt(v)}</td>`).join('')}
+            <td class="r">${estoqueFmt(tot)}</td><td class="r">${nu(i.qtd,1)}</td>
             <td class="r">${nu(i.participacao_pct,2)}%</td><td class="r"><b>${brl(i.valor)}</b></td></tr>`;
           }).join('')}</tbody>
           <tfoot><tr><th colspan="7" class="r">Total (${nu(lista.length)} itens)</th>
-            ${totaisEst.map((v)=>`<th class="r">${nu(v,3)}</th>`).join('')}
-            <th class="r">${nu(totalEst,3)}</th><th class="r">${nu(lista.reduce((s2,i)=>s2+i.qtd,0),1)}</th>
+            ${totaisEst.map((v)=>`<th class="r">${estoqueFmt(v)}</th>`).join('')}
+            <th class="r">${estoqueFmt(totalEst)}</th><th class="r">${nu(lista.reduce((s2,i)=>s2+i.qtd,0),1)}</th>
             <th class="r">${nu(lista.reduce((s2,i)=>s2+i.participacao_pct,0),2)}%</th>
             <th class="r">${brl(lista.reduce((s2,i)=>s2+i.valor,0))}</th></tr></tfoot>
         </table></div></div>`;
