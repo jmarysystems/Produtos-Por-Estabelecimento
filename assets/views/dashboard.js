@@ -842,7 +842,7 @@ export async function render(raiz, ctx) {
       const estoqueFmt = (v) => {
         if (v == null) return '<span class="rup-nc">não cadastrado</span>';
         const cor = v < 0 ? '#c62828' : v > 0 ? '#00897b' : '#ef6c00';
-        return `<span style="color:${cor};font-weight:700">${nu(v,3)}</span>`;
+        return `<span style="color:${cor};font-weight:700">${nu(v,2)}</span>`;
       };
       const totaisEst = [0,1,2,3].map((n) => lista.reduce((s2,i)=>s2+(estoquesDe(i)[n]||0),0));
       const totalEst = totaisEst.reduce((a,b)=>a+b,0);
