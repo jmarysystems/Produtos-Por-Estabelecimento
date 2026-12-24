@@ -472,7 +472,6 @@ export async function render(raiz, ctx) {
     ['ruptura-transf', 'Top 20 Rupturas para Transferir'],
     ['ruptura-compra', 'Top 20 Rupturas para Comprar'],
     ['top-vendas', 'TOP 30 Vendas'],
-    ['curva-a-venda', 'Curva A Venda'],
   ];
   const daLoja = (i) => (!lojaFiltro || i.loja_id === lojaFiltro)
     && (!categoriaFiltro || i.categoria === categoriaFiltro);
@@ -521,25 +520,6 @@ export async function render(raiz, ctx) {
     'resumo': [],
     'curva-holding-geral': curvaHolding(''),
     'curva-holding-perfumaria': curvaHolding('PERFUMARIA'),
-    'curva-a-venda': (() => {
-      const agg = new Map();
-      for (const t of A.topVendas.filter(daLoja)) {
-        if (!agg.has(t.produto_id)) agg.set(t.produto_id, { ...t, qtd: 0, valor: 0 });
-        const a2 = agg.get(t.produto_id);
-        a2.qtd += t.qtd; a2.valor += t.valor;
-      }
-      const ord = [...agg.values()].filter((i) => i.valor > 0)
-        .sort((x, y) => y.valor - x.valor);
-      const total = ord.reduce((s2, i) => s2 + i.valor, 0);
-      const saida = [];
-      let acum = 0;
-      for (const i of ord) {
-        acum += i.valor;
-        saida.push({ ...i, acum_pct: total ? acum / total * 100 : 0 });
-        if (acum >= total * 0.8) break;
-      }
-      return saida;
-    })(),
   });
 
 
@@ -848,9 +828,9 @@ export async function render(raiz, ctx) {
         <p class="mut" style="margin:12px 2px 0">${nu(lista.length)} SKUs concentram 80% do valor de venda (${brl(lista.reduce((s2, i) => s2 + i.valor, 0))} de ${brl(total)}). Base: vendas set+out+nov/2026, todas as lojas${perf ? ', só categoria PERFUMARIA' : ''}. Fonte: tabela ${perf ? 'curva_a_holding_perfumaria' : 'curva_a_holding_geral'} quando populada; enquanto vazia/inexistente, cálculo direto das vendas mensais.</p>
       </div>`;
     }
-    if (aba === 'top-vendas' || aba === 'curva-a-venda') {
+    if (aba === 'top-vendas') {
       const lista = L[aba];
-      const ehCurva = aba === 'curva-a-venda';
+      const ehCurva = false;
       const lojaNome = lojaFiltro
         ? (LOJAS.find(([id]) => id === lojaFiltro)?.[1] || '').toUpperCase()
         : 'TODAS AS LOJAS';
