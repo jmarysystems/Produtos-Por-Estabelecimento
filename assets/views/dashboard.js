@@ -324,6 +324,8 @@ const CSS = `
 .dash .badge-vermelho{background:#fbe3e1;color:#b91c1c}
 .dash .badge-amarelo{background:#fdf3d3;color:#8a6a00}
 .dash .badge-verde{background:#dff3e7;color:#047857}
+.dash .foto img{width:52px;height:52px;object-fit:contain;border:1px solid var(--line);border-radius:8px;background:#fff}
+.dash .curva-encarte th{white-space:nowrap}.dash .curva-encarte td{vertical-align:middle}
 `;
 
 const pct = (a, b) => (b > 0 ? `${nu((a / b) * 100, 1)}%` : '—');
@@ -399,7 +401,7 @@ export function preCarregar() {
     const ppe = await buscarTudo('produto_por_estabelecimento',
       'id,loja_id,produto_id,estoque,preco_online,custo_reposicao,custo_ultima_compra,custo_ultima_entrada',
       null, (n) => avisarProgresso(`estoque ${nu(n)} registros`), 2);
-    const produtos = await buscarTudo('produtos', 'id,sku,descricao,categoria_id',
+    const produtos = await buscarTudo('produtos', 'id,sku,ean,descricao,unidade,categoria_id',
       (q) => q.eq('ativo', true),
       (n) => avisarProgresso(`produtos ${nu(n)} registros`), 2);
     const categorias = await buscarTudo('arm_categorias', 'id,descricao', null, null, 1);
@@ -423,8 +425,22 @@ export function preCarregar() {
     };
     const holdingGeral = await lerHolding('curva_a_holding_geral');
     const holdingPerfumaria = await lerHolding('curva_a_holding_perfumaria');
+    // Fotos só dos SKUs da Curva A (modelo Encarte), em lotes de 200.
+    const imagens = new Map();
+    try {
+      const porSku = new Map(produtos.map((x) => [String(x.sku), x.id]));
+      const ids = [...new Set([...(holdingGeral || []), ...(holdingPerfumaria || [])]
+        .map((i) => porSku.get(String(i.sku))).filter(Boolean))];
+      const lotes = [];
+      for (let i = 0; i < ids.length; i += 200) lotes.push(ids.slice(i, i + 200));
+      const fotos = await Promise.all(lotes.map((lote) => sb.from('produto_imagens')
+        .select('produto_id,url,ordem').in('produto_id', lote).order('ordem')));
+      for (const { data } of fotos) for (const f of data || []) {
+        if (f.url && !imagens.has(f.produto_id)) imagens.set(f.produto_id, f.url);
+      }
+    } catch { /* sem foto, mostra — */ }
     carregadoEm = new Date();
-    return { ppe, produtos, categorias, vendas, holdingGeral, holdingPerfumaria };
+    return { ppe, produtos, categorias, vendas, holdingGeral, holdingPerfumaria, imagens };
   })();
   cargaDashboard.catch(() => { cargaDashboard = null; });
   return cargaDashboard;
@@ -438,9 +454,9 @@ export async function render(raiz, ctx) {
   };
   carregando(progressoDashboard);
   ouvintesProgresso.add(carregando);
-  let ppe, produtos, categorias, vendas, holdingGeral, holdingPerfumaria;
+  let ppe, produtos, categorias, vendas, holdingGeral, holdingPerfumaria, imagens;
   try {
-    ({ ppe, produtos, categorias, vendas, holdingGeral, holdingPerfumaria } = await preCarregar());
+    ({ ppe, produtos, categorias, vendas, holdingGeral, holdingPerfumaria, imagens } = await preCarregar());
   } catch (e) {
     if (ctx.ativo && !ctx.ativo()) return;
     // Sem isto, uma falha de consulta deixava a tela em "Carregando…"
@@ -476,11 +492,24 @@ export async function render(raiz, ctx) {
   const daLoja = (i) => (!lojaFiltro || i.loja_id === lojaFiltro)
     && (!categoriaFiltro || i.categoria === categoriaFiltro);
   const categoriasLista = [...new Set(A.itens.map((i) => i.categoria))].sort();
+  const infoSku = new Map();
+  for (const p of produtos) infoSku.set(String(p.sku), { produto_id: p.id, ean: p.ean || '', unidade: p.unidade || '', precos: [] });
+  for (const i of A.itens) {
+    const info = infoSku.get(i.sku);
+    if (info && i.preco > 0) info.precos.push(i.preco);
+  }
+  for (const info of infoSku.values()) {
+    const cont = new Map();
+    for (const v of info.precos) cont.set(v, (cont.get(v) || 0) + 1);
+    info.preco = [...cont.entries()].sort((a, b) => b[1] - a[1] || b[0] - a[0])[0]?.[0] || 0;
+    delete info.precos;
+  }
+  const enriquecer = (i) => ({ ...i, ...(infoSku.get(String(i.sku)) || {}) });
   const curvaHolding = (categoria) => {
     const tabela = categoria ? holdingPerfumaria : holdingGeral;
     if (tabela && tabela.length) {
       const total = tabela.reduce((s2, i) => s2 + num(i.valor_venda), 0) / 0.8;
-      return tabela.map((i) => ({ sku: String(i.sku), descricao: i.descricao || '',
+      return tabela.map((i) => enriquecer({ sku: String(i.sku), descricao: i.descricao || '',
         categoria: i.categoria || '', qtd: num(i.quantidade), valor: num(i.valor_venda),
         participacao_pct: num(i.participacao_pct), total_holding: total }));
     }
@@ -495,7 +524,7 @@ export async function render(raiz, ctx) {
     const saida = []; let acum = 0;
     for (const i of ord) {
       acum += i.valor;
-      saida.push({ ...i, participacao_pct: total ? i.valor / total * 100 : 0, total_holding: total });
+      saida.push(enriquecer({ ...i, participacao_pct: total ? i.valor / total * 100 : 0, total_holding: total }));
       if (acum >= total * 0.8) break;
     }
     return saida;
@@ -807,26 +836,44 @@ export async function render(raiz, ctx) {
     if (aba === 'curva-holding-geral' || aba === 'curva-holding-perfumaria') {
       const lista = L[aba];
       const perf = aba === 'curva-holding-perfumaria';
-      const medalha = (n) => (n === 1 ? '#f5b301' : n === 2 ? '#9aa5b1' : n === 3 ? '#c05621' : '#6b7280');
       const total = lista[0]?.total_holding || 0;
-      return `<div style="background:linear-gradient(180deg,#bfe3fb,#e8f6ff);border-radius:16px;padding:22px 18px">
-        <div style="text-align:center">
-          <div style="font-size:34px;font-weight:900;color:#0b2a4a;letter-spacing:.5px">CURVA A DA HOLDING ${perf ? 'PERFUMARIA' : 'GERAL'}</div>
-          <div style="display:inline-block;background:#0b3d91;color:#fff;font-weight:800;font-size:19px;padding:6px 34px;border-radius:999px;margin:6px 0">— TODAS AS LOJAS —</div>
-          <div style="color:#0b3d91;font-weight:700;font-size:16px">SETEMBRO A SETEMBRO A NOVEMBRO DE 2026</div>
+      const lojasEnc = [['LOJA 01','JERUSALEM'],['LOJA 02','SANTANA'],['LOJA 03','FLUMINENSE'],['LOJA 04','ARACAPÉ']];
+      const estoquesDe = (i) => e4(i.produto_id);
+      const totaisEst = [0,1,2,3].map((n) => lista.reduce((s2,i)=>s2+(estoquesDe(i)[n]||0),0));
+      const totalEst = totaisEst.reduce((a,b)=>a+b,0);
+      return `<div class="card">
+        <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px">
+          <h3 style="margin:0">Curva A da Holding ${perf ? 'Perfumaria' : 'Geral'} — setembro a novembro de 2026</h3>
+          <span class="mut">${nu(lista.length)} de ${nu(lista.length)} produto(s)</span>
         </div>
-        <div class="rolagem rup-rolagem"><table style="width:100%;border-collapse:separate;border-spacing:0;margin-top:16px;background:#fff;border-radius:14px;overflow:hidden">
-          <thead><tr style="background:#0b3d91;color:#fff"><th style="padding:10px;text-align:left">#</th><th style="padding:10px;text-align:left">PRODUTO</th><th style="padding:10px">SEÇÃO</th><th style="padding:10px;text-align:right">QTDE</th><th style="padding:10px;text-align:right">% PARTICIPAÇÃO</th><th style="padding:10px;text-align:right">VENDA</th></tr></thead>
-          <tbody>${lista.map((i, n) => `<tr style="background:${n % 2 ? '#dbeafe' : '#fff'}">
-            <td style="padding:8px 10px"><span style="display:inline-block;min-width:26px;text-align:center;background:${medalha(n + 1)};color:#fff;font-weight:800;border-radius:999px;padding:2px 6px">${n + 1}</span></td>
-            <td style="padding:8px 10px;font-weight:600">${ui.esc(i.sku)} - ${ui.esc(i.descricao)}</td>
-            <td style="padding:8px 10px;text-align:center"><span style="background:#bfdbfe;color:#0b3d91;font-weight:700;border-radius:999px;padding:3px 14px;font-size:12px">${ui.esc(i.categoria)}</span></td>
-            <td style="padding:8px 10px;text-align:right;font-weight:700">${nu(i.qtd, 1)}</td>
-            <td style="padding:8px 10px;text-align:right">${nu(i.participacao_pct, 2)}%</td>
-            <td style="padding:8px 10px;text-align:right;font-weight:800">R$ ${nu(i.valor, 2)}</td></tr>`).join('')}
-          </tbody></table></div>
-        <p class="mut" style="margin:12px 2px 0">${nu(lista.length)} SKUs concentram 80% do valor de venda (${brl(lista.reduce((s2, i) => s2 + i.valor, 0))} de ${brl(total)}). Base: vendas set+out+nov/2026, todas as lojas${perf ? ', só categoria PERFUMARIA' : ''}. Fonte: tabela ${perf ? 'curva_a_holding_perfumaria' : 'curva_a_holding_geral'} quando populada; enquanto vazia/inexistente, cálculo direto das vendas mensais.</p>
-      </div>`;
+        <p class="mut">${nu(lista.length)} SKUs concentram 80% do valor de venda (${brl(lista.reduce((s2,i)=>s2+i.valor,0))} de ${brl(total)}), todas as lojas${perf ? ', só categoria PERFUMARIA' : ''}. Preço de Venda: preço on-line mais frequente nas lojas. Estoques atuais por loja.</p>
+        <div class="rolagem rup-rolagem"><table class="curva-encarte">
+          <thead>
+            <tr><th rowspan="2">#</th><th rowspan="2">Foto</th><th rowspan="2">SKU</th><th rowspan="2">EAN</th>
+            <th rowspan="2">Descrição</th><th rowspan="2">Un.</th><th rowspan="2" class="r">Preço de Venda</th>
+            ${lojasEnc.map(([a,b])=>`<th class="r">${a}<br><span class="mut">${b}</span></th>`).join('')}
+            <th rowspan="2" class="r">Total</th><th rowspan="2" class="r">Qtde Vendida</th>
+            <th rowspan="2" class="r">% Participação</th><th rowspan="2" class="r">Venda</th></tr>
+            <tr>${lojasEnc.map(()=>'<th class="r mut">ESTOQUE</th>').join('')}</tr>
+          </thead>
+          <tbody>${lista.map((i,n)=>{
+            const est=estoquesDe(i); const tot=est.reduce((a,v)=>a+(v||0),0);
+            const foto=imagens?.get(i.produto_id);
+            return `<tr><td><b>${n+1}</b></td>
+            <td class="foto">${foto?`<img src="${ui.esc(foto)}" alt="${ui.esc(i.descricao)}" loading="lazy" referrerpolicy="no-referrer" onerror="this.replaceWith(document.createTextNode('—'))">`:'—'}</td>
+            <td class="sku">${ui.esc(i.sku)}</td><td>${ui.esc(i.ean||'—')}</td>
+            <td>${ui.esc(i.descricao)}<br><span class="mut">${ui.esc(i.categoria)}</span></td>
+            <td>${ui.esc(i.unidade||'')}</td><td class="r">${i.preco?brl(i.preco):'—'}</td>
+            ${est.map((v)=>`<td class="r">${v==null?'<span class="rup-nc">não cadastrado</span>':nu(v,3)}</td>`).join('')}
+            <td class="r"><b>${nu(tot,3)}</b></td><td class="r">${nu(i.qtd,1)}</td>
+            <td class="r">${nu(i.participacao_pct,2)}%</td><td class="r"><b>${brl(i.valor)}</b></td></tr>`;
+          }).join('')}</tbody>
+          <tfoot><tr><th colspan="7" class="r">Total (${nu(lista.length)} itens)</th>
+            ${totaisEst.map((v)=>`<th class="r">${nu(v,3)}</th>`).join('')}
+            <th class="r">${nu(totalEst,3)}</th><th class="r">${nu(lista.reduce((s2,i)=>s2+i.qtd,0),1)}</th>
+            <th class="r">${nu(lista.reduce((s2,i)=>s2+i.participacao_pct,0),2)}%</th>
+            <th class="r">${brl(lista.reduce((s2,i)=>s2+i.valor,0))}</th></tr></tfoot>
+        </table></div></div>`;
     }
     if (aba === 'top-vendas') {
       const lista = L[aba];
