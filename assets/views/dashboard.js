@@ -851,7 +851,7 @@ export async function render(raiz, ctx) {
       return `<div class="card">
         <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px">
           <h3 style="margin:0">Curva A da Holding ${perf ? 'Perfumaria' : 'Geral'} — setembro a novembro de 2026</h3>
-          <span style="display:flex;align-items:center;gap:8px;flex-wrap:wrap"><span class="mut">${nu(lista.length)} de ${nu(lista.length)} produto(s)</span><button type="button" class="btn" id="curva-imprimir">Imprimir relatório</button><button type="button" class="btn" id="curva-exportar">Exportar Excel</button></span>
+          <span style="display:flex;align-items:center;gap:8px;flex-wrap:wrap"><span class="mut">${nu(lista.length)} de ${nu(lista.length)} produto(s)</span><button type="button" class="btn" id="curva-imprimir">Imprimir relatório</button><button type="button" class="btn" id="curva-exportar">Exportar Excel</button>${perf ? '' : '<button type="button" class="btn" id="curva-rupturas">Curva A Rupturas</button>'}</span>
         </div>
         <p class="mut">${nu(lista.length)} SKUs concentram 80% do valor de venda (${brl(lista.reduce((s2,i)=>s2+i.valor,0))} de ${brl(total)}), todas as lojas${perf ? ', só categoria PERFUMARIA' : ''}. Preço de Venda: preço on-line mais frequente nas lojas. Estoques atuais por loja.</p>
         <div class="rolagem rup-rolagem"><table class="curva-encarte">
@@ -1125,6 +1125,105 @@ export async function render(raiz, ctx) {
     finally { botao.disabled = false; }
   }
 
+  async function gerarCurvaRupturas(botao) {
+    if (!curvaAtual?.lista?.length || curvaAtual.perf) { ui.toast('Abra a Curva A da Holding Geral.', 'erro'); return; }
+    const abaExt = window.open('about:blank', '_blank');
+    if (abaExt) abaExt.document.write('<p style="font-family:system-ui;padding:24px">Gerando Curva A Rupturas…</p>');
+    const textoBotao = botao.textContent;
+    botao.disabled = true;
+    try {
+      const { lista, lojasEnc } = curvaAtual;
+      const itemLoja = new Map(A.itens.map((i) => [`${i.produto_id}|${i.loja_id}`, i]));
+      const selecionados = [];
+      const contagemLoja = [0, 0, 0, 0];
+      for (const [n, i] of lista.entries()) {
+        const est = e4(i.produto_id);
+        const situacoes = [];
+        est.forEach((estoque, idx) => {
+          const item = itemLoja.get(`${i.produto_id}|${LOJAS[idx][0]}`);
+          let motivo = '';
+          if (estoque == null) motivo = 'não cadastrado';
+          else if (estoque <= 0) motivo = estoque < 0 ? 'estoque negativo' : 'estoque zerado';
+          else if (item && !item.excl_giro && item.media > 0 && item.cobertura != null && item.cobertura < 5) {
+            motivo = `cobertura ${nu(item.cobertura, 1)} d`;
+          }
+          if (motivo) { situacoes.push({ idx, motivo }); contagemLoja[idx] += 1; }
+        });
+        if (situacoes.length) selecionados.push({ n: n + 1, i, est,
+          tot: est.reduce((a, v) => a + (v || 0), 0), foto: imagens?.get(i.produto_id), situacoes });
+      }
+      if (!selecionados.length) throw new Error('Nenhum produto da Curva A está em ruptura ou estoque baixo.');
+      botao.textContent = 'Publicando…';
+      const titulo = 'Curva A Rupturas — setembro a novembro de 2026';
+      const estFmt = (v, alerta) => v == null ? '<span class="alerta">não cadastrado</span>'
+        : `<span style="color:${v < 0 ? '#c62828' : v > 0 ? '#00897b' : '#ef6c00'};font-weight:700">${nu(v, 2)}</span>${alerta ? ' <span class="alerta">⚠</span>' : ''}`;
+      const totaisEst = [0,1,2,3].map((idx) => selecionados.reduce((s2,x)=>s2+(x.est[idx]||0),0));
+      const totalEst = totaisEst.reduce((a,b)=>a+b,0);
+      const linhas = selecionados.map(({ n, i, est, tot, foto, situacoes }) => {
+        const alertas = new Set(situacoes.map((x) => x.idx));
+        return `<tr><td><b>${n}</b></td>
+        <td class="foto">${foto ? `<img src="${ui.esc(foto)}" alt="" referrerpolicy="no-referrer" onerror="this.replaceWith(document.createTextNode('—'))">` : '—'}</td>
+        <td class="mono">${ui.esc(i.sku)}</td><td class="mono">${ui.esc(i.ean || '—')}</td>
+        <td>${ui.esc(i.descricao)}<br><span class="sub">${ui.esc(i.categoria)}</span></td>
+        <td>${ui.esc(i.unidade || '')}</td><td class="num">${i.preco ? brl(i.preco) : '—'}</td>
+        ${est.map((v, idx) => `<td class="num ${alertas.has(idx) ? 'celula-alerta' : ''}">${estFmt(v, alertas.has(idx))}</td>`).join('')}
+        <td class="num">${estFmt(tot, false)}</td><td class="num">${nu(i.qtd, 1)}</td>
+        <td class="num">${nu(i.participacao_pct, 2)}%</td><td class="num"><b>${brl(i.valor)}</b></td>
+        <td>${situacoes.map(({idx,motivo}) => `<span class="badge">${lojasEnc[idx][0]} · ${ui.esc(motivo)}</span>`).join(' ')}</td></tr>`;
+      }).join('');
+      const html = `<!doctype html><html lang="pt-BR"><head><meta charset="utf-8">
+        <meta name="viewport" content="width=device-width,initial-scale=1"><title>${titulo}</title><style>
+        *{box-sizing:border-box}body{margin:0;padding:24px 26px;font-family:"Segoe UI",Arial,sans-serif;color:#111827;font-size:11px;background:#f8fafc}
+        h1{font-size:20px;margin:0 0 4px;color:#0f2744}.sub{color:#6b7280;font-size:10px}
+        .topo{display:flex;justify-content:space-between;align-items:flex-start;border-bottom:2px solid #0f2744;padding-bottom:10px;margin-bottom:12px;background:#fff;padding:16px;border-radius:12px}
+        .direita{text-align:right;font-size:10px;line-height:1.5}.resumo{display:flex;gap:8px;flex-wrap:wrap;margin:0 0 12px}
+        .resumo span{background:#fff;border:1px solid #d1d5db;border-radius:999px;padding:6px 10px;font-weight:700}
+        .rolagem{overflow:auto;background:#fff;border-radius:12px}table{width:100%;border-collapse:collapse;min-width:1280px}
+        th,td{border:1px solid #d1d5db;padding:4px 6px;text-align:left;vertical-align:middle}th{background:#0f2744;color:#fff;font-size:8.5px;text-transform:uppercase}
+        th .sub{color:#c7d2fe}.num{text-align:right;font-variant-numeric:tabular-nums}.mono{font-family:ui-monospace,Consolas,monospace}
+        td.foto{text-align:center}td.foto img{width:34px;height:34px;object-fit:contain}tfoot th{background:#e5e7eb;color:#111827}
+        .celula-alerta{background:#fff1f2}.alerta{color:#c62828;font-weight:800}.badge{display:inline-block;background:#fee2e2;color:#991b1b;border-radius:999px;padding:2px 7px;margin:1px;font-size:9px;font-weight:700;white-space:nowrap}
+        .rodape{margin-top:10px;font-size:8.5px;color:#6b7280}@page{size:A4 landscape;margin:10mm}@media print{body{background:#fff;padding:0}.rolagem{overflow:visible}table{min-width:0}}</style></head><body>
+        <div class="topo"><div><h1>${titulo}</h1><div class="sub">Mesmo relatório da Curva A da Holding Geral, somente com produtos em ruptura ou estoque baixo em pelo menos uma loja. Critério do Dashboard: estoque zerado/negativo, produto não cadastrado na loja ou cobertura menor que 5 dias (estoque atual ÷ venda média diária set–nov/2026). Posição original da Curva A preservada na coluna #.</div></div>
+        <div class="direita">Emissão: <strong>${new Date().toLocaleString('pt-BR')}</strong><br>${nu(selecionados.length)} de ${nu(lista.length)} produtos da Curva A</div></div>
+        <div class="resumo">${lojasEnc.map(([a,b],idx)=>`<span>${a} · ${b}: ${nu(contagemLoja[idx])} em alerta</span>`).join('')}</div>
+        <div class="rolagem"><table><thead><tr><th>#</th><th>Foto</th><th>SKU</th><th>EAN</th><th>Descrição</th><th>Un.</th><th class="num">Preço de Venda</th>
+        ${lojasEnc.map(([a,b]) => `<th class="num">${a}<br><span class="sub">${b} · ESTOQUE</span></th>`).join('')}
+        <th class="num">Total</th><th class="num">Qtde Vendida</th><th class="num">% Participação</th><th class="num">Venda</th><th>Lojas em ruptura / estoque baixo</th></tr></thead>
+        <tbody>${linhas}</tbody><tfoot><tr><th colspan="7" class="num">Total (${nu(selecionados.length)} itens)</th>
+        ${totaisEst.map((v) => `<th class="num">${estFmt(v, false)}</th>`).join('')}<th class="num">${estFmt(totalEst, false)}</th>
+        <th class="num">${nu(selecionados.reduce((s2,x)=>s2+x.i.qtd,0),1)}</th><th class="num">${nu(selecionados.reduce((s2,x)=>s2+x.i.participacao_pct,0),2)}%</th>
+        <th class="num">${brl(selecionados.reduce((s2,x)=>s2+x.i.valor,0))}</th><th></th></tr></tfoot></table></div>
+        <div class="rodape">Documento gerado pelo Dashboard de Produtos por Estabelecimento em ${new Date().toLocaleString('pt-BR')}. Preço de Venda: preço on-line mais frequente nas lojas. Estoques atuais por loja.</div>
+        </body></html>`;
+      const { data, error } = await sb.from('config_publicacao')
+        .select('github_token').eq('id', 1).maybeSingle();
+      if (error || !data?.github_token) throw new Error('Sem permissão ou token de publicação não configurado.');
+      const d = new Date(); const dois = (v) => String(v).padStart(2, '0');
+      const nome = `curva-a-rupturas-${d.getFullYear()}${dois(d.getMonth()+1)}${dois(d.getDate())}-${dois(d.getHours())}${dois(d.getMinutes())}${dois(d.getSeconds())}.html`;
+      const bytes = new TextEncoder().encode(html); let binario = '';
+      for (let i = 0; i < bytes.length; i += 8192) binario += String.fromCharCode.apply(null, bytes.subarray(i, i + 8192));
+      const resp = await fetch(`https://api.github.com/repos/jmarysystems/temporario/contents/${nome}`, {
+        method: 'PUT', headers: { Authorization: `Bearer ${data.github_token}`,
+          Accept: 'application/vnd.github+json', 'Content-Type': 'application/json' },
+        body: JSON.stringify({ message: `Relatório ${nome}`, content: btoa(binario) }),
+      });
+      if (!resp.ok) { const erroGit = await resp.json().catch(() => ({})); throw new Error(erroGit.message || `GitHub ${resp.status}`); }
+      const url = `https://www.jmarysystems.com.br/temporario/${nome}`;
+      botao.textContent = 'Aguardando link…';
+      const limite = Date.now() + 180000; let ok = false;
+      while (Date.now() < limite && !ok) {
+        try { ok = (await fetch(`${url}?v=${Date.now()}`, { cache: 'no-store' })).ok; } catch { /* publicando */ }
+        if (!ok) await new Promise((r) => setTimeout(r, 5000));
+      }
+      if (abaExt) abaExt.location.href = url;
+      ui.toast(ok ? `Curva A Rupturas gerada: ${selecionados.length} produto(s).` : `Publicado, link ainda atualizando: ${url}`);
+    } catch (erro) {
+      if (abaExt) abaExt.close();
+      ui.toast(erro.message, 'erro');
+    } finally { botao.disabled = false; botao.textContent = textoBotao; }
+  }
+
   function desenhar() {
     const L = listas();
     const resumo = aba === 'resumo';
@@ -1183,6 +1282,8 @@ export async function render(raiz, ctx) {
     raiz.querySelector('#curva-imprimir')?.addEventListener('click', imprimirCurva);
     const btnExp = raiz.querySelector('#curva-exportar');
     if (btnExp) btnExp.addEventListener('click', () => exportarCurva(btnExp));
+    const btnRup = raiz.querySelector('#curva-rupturas');
+    if (btnRup) btnRup.addEventListener('click', () => gerarCurvaRupturas(btnRup));
   }
   desenhar();
 }
