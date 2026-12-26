@@ -111,6 +111,170 @@ async function analiseCadastro(lojaId, produtoId) {
   return data || null;
 }
 
+
+/** Margem de lucro sobre o preço de venda a partir do Cadastro:
+    % Margem Praticada; sem ela, converte o % Markup Cadastro. */
+function margemDoCadastro(linha) {
+  const margem = Number(linha?.margem_praticada);
+  if (Number.isFinite(margem) && margem > 0) return margem;
+  const markup = Number(linha?.margem_lucro);
+  if (Number.isFinite(markup) && markup > 0) {
+    return (markup / (100 + markup)) * 100;
+  }
+  return 0;
+}
+
+/** Aba Precificação: calculadora de preço pelo método de margem.
+    Preço = (custo + despesas fixas) / (1 - taxa - margem - marketing),
+    percentuais sobre o preço de venda, sem tributos. */
+function painelPrecificacaoHtml(custoInicial = 0, margemInicial = 0) {
+  const campo = (id, rotulo, ajuda, valor, prefixo, sufixo) => `
+    <label class="campo" style="margin-bottom:4px"><span>${rotulo}</span>
+      <span style="display:flex;align-items:center;gap:6px;border:1px solid #cbd5e1;
+                   border-radius:10px;padding:0 10px;background:#fff">
+        ${prefixo ? `<span class="sub">${prefixo}</span>` : ''}
+        <input id="${id}" type="number" step="0.01" min="0" value="${valor}"
+               style="border:0;outline:0;width:100%;padding:10px 0;background:transparent">
+        ${sufixo ? `<span class="sub">${sufixo}</span>` : ''}
+      </span>
+      <span class="sub" style="font-weight:400">${ajuda}</span></label>`;
+  const linha = (id, cor, rotulo) => `
+    <div style="display:flex;justify-content:space-between;gap:12px;padding:7px 0;
+                border-bottom:1px solid rgba(255,255,255,.08)">
+      <span><span style="color:${cor}">●</span> ${rotulo}</span>
+      <strong id="${id}">R$ 0,00</strong></div>`;
+  return `
+  <div style="display:grid;grid-template-columns:1.15fr .85fr;gap:16px;align-items:start"
+       class="prec-grade">
+    <div>
+      <p style="font-weight:600;margin:0 0 8px">Custos</p>
+      <div class="grade grade-2">
+        ${campo('prec-custo', 'Preço de custo', 'Quanto você paga pelo produto.',
+                Number(custoInicial) > 0 ? Number(custoInicial).toFixed(2) : '0', 'R$', '')}
+        ${campo('prec-despesas', 'Despesas fixas',
+                'Opcional. Embalagem, energia e outros custos.', '0', 'R$', '')}
+      </div>
+      <p style="font-weight:600;margin:14px 0 8px">Percentuais sobre o preço de venda</p>
+      <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:12px">
+        ${campo('prec-taxa', 'Taxa do meio de pagamento',
+                'Opcional. Cobrada em cada pedido.', '0', '', '%')}
+        ${campo('prec-margem', 'Margem de lucro', 'Lucro que você quer por venda.',
+                Number(margemInicial) > 0 ? Number(margemInicial).toFixed(2) : '0', '', '%')}
+        ${campo('prec-marketing', 'Investimento em marketing',
+                'Opcional. Anúncios e campanhas.', '0', '', '%')}
+      </div>
+      <div style="display:flex;align-items:center;gap:16px;margin-top:16px">
+        <button type="button" id="prec-calcular"
+          style="background:#d90429;color:#fff;border:0;border-radius:999px;
+                 padding:10px 12px 10px 20px;font-weight:700;cursor:pointer;
+                 display:inline-flex;align-items:center;gap:12px">Calcular preço
+          <span style="background:#111;border-radius:50%;width:28px;height:28px;
+                       display:inline-flex;align-items:center;justify-content:center">→</span>
+        </button>
+        <button type="button" id="prec-limpar"
+          style="background:none;border:0;cursor:pointer;color:#475569">Limpar campos</button>
+      </div>
+      <p class="sub" id="prec-erro" style="color:#b91c1c;margin-top:10px"></p>
+    </div>
+    <div style="background:linear-gradient(160deg,#3a0d0d,#120404);color:#fff;
+                border-radius:16px;padding:20px">
+      <p style="margin:0;font-size:12px;letter-spacing:.08em;font-weight:700">
+        <span style="color:#ff3b30">●</span> PREÇO SUGERIDO DE VENDA</p>
+      <p id="prec-preco" style="font-size:44px;font-weight:800;margin:10px 0 16px">R$ 0,00</p>
+      <div style="display:flex;height:8px;border-radius:999px;overflow:hidden;
+                  background:rgba(255,255,255,.15);margin-bottom:14px">
+        <div id="prec-bar-custo" style="background:#fff;width:0%"></div>
+        <div id="prec-bar-despesas" style="background:#a855f7;width:0%"></div>
+        <div id="prec-bar-taxa" style="background:#f97316;width:0%"></div>
+        <div id="prec-bar-marketing" style="background:#3b82f6;width:0%"></div>
+        <div id="prec-bar-lucro" style="background:#22c55e;width:0%"></div>
+      </div>
+      ${linha('prec-val-custo', '#fff', 'Custo do produto')}
+      ${linha('prec-val-despesas', '#a855f7', 'Despesas fixas')}
+      ${linha('prec-val-taxa', '#f97316',
+              'Taxa do meio de pagamento <span id="prec-rot-taxa">(0,00%)</span>')}
+      ${linha('prec-val-marketing', '#3b82f6',
+              'Investimento em marketing <span id="prec-rot-marketing">(0,00%)</span>')}
+      ${linha('prec-val-lucro', '#22c55e',
+              'Lucro <span id="prec-rot-margem">(0,00%)</span>')}
+      <p style="color:rgba(255,255,255,.65);font-size:12px;margin:14px 0 0">
+        Sugestão pelo método de margem, sem tributos.</p>
+    </div>
+  </div>
+  <style>@media (max-width:760px){.prec-grade{grid-template-columns:1fr !important}}</style>`;
+}
+
+function ligarPrecificacao(corpo) {
+  const ids = ['prec-custo', 'prec-despesas', 'prec-taxa', 'prec-margem', 'prec-marketing'];
+  const campo = (id) => corpo.querySelector(`#${id}`);
+  const numero = (id) => Number(String(campo(id)?.value ?? '').replace(',', '.')) || 0;
+  const brl = (v) => v.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+  const pct = (v) => `(${v.toFixed(2).replace('.', ',')}%)`;
+  const tocados = new Set();
+
+  const calcular = () => {
+    const custo = numero('prec-custo');
+    const despesas = numero('prec-despesas');
+    const taxa = numero('prec-taxa');
+    const margem = numero('prec-margem');
+    const marketing = numero('prec-marketing');
+    const somaPct = taxa + margem + marketing;
+    const erro = campo('prec-erro');
+    let preco = 0;
+    if (custo + despesas <= 0) {
+      erro.textContent = 'Informe o preço de custo para calcular.';
+    } else if (somaPct >= 100) {
+      erro.textContent = 'Taxa + margem + marketing somam 100% ou mais: reduza os percentuais.';
+    } else {
+      erro.textContent = '';
+      preco = (custo + despesas) / (1 - somaPct / 100);
+    }
+    const partes = {
+      custo, despesas,
+      taxa: preco * taxa / 100,
+      marketing: preco * marketing / 100,
+      lucro: preco * margem / 100,
+    };
+    campo('prec-preco').textContent = brl(preco);
+    for (const [nome, valor] of Object.entries(partes)) {
+      campo(`prec-val-${nome}`).textContent = brl(valor);
+      campo(`prec-bar-${nome}`).style.width =
+        preco > 0 ? `${(valor / preco) * 100}%` : '0%';
+    }
+    campo('prec-rot-taxa').textContent = pct(taxa);
+    campo('prec-rot-marketing').textContent = pct(marketing);
+    campo('prec-rot-margem').textContent = pct(margem);
+  };
+
+  for (const id of ids) {
+    campo(id)?.addEventListener('input', () => { tocados.add(id); calcular(); });
+  }
+  campo('prec-calcular')?.addEventListener('click', calcular);
+  campo('prec-limpar')?.addEventListener('click', () => {
+    for (const id of ids) { campo(id).value = '0'; tocados.add(id); }
+    calcular();
+  });
+  calcular();
+
+  return {
+    // Pré-preenche custo/margem sem sobrescrever o que foi digitado na aba.
+    sincronizar(custo, margem) {
+      if (Number(custo) > 0 && !tocados.has('prec-custo')) {
+        campo('prec-custo').value = Number(custo).toFixed(2);
+      }
+      if (Number(margem) > 0 && !tocados.has('prec-margem')) {
+        campo('prec-margem').value = Number(margem).toFixed(2);
+      }
+      calcular();
+    },
+    reiniciar() {
+      tocados.clear();
+      for (const id of ids) campo(id).value = '0';
+      calcular();
+    },
+  };
+}
+
 export async function render(raiz, ctx) {
   ctx.setTitulo('Produtos por Estabelecimento');
 
@@ -322,6 +486,8 @@ export async function render(raiz, ctx) {
                 role="tab" aria-selected="false">Dados Por Ano e Mês</button>
               <button type="button" class="aba-modal" data-aba="cadastro"
                 role="tab" aria-selected="false">Cadastro</button>
+              <button type="button" class="aba-modal" data-aba="precificacao"
+                role="tab" aria-selected="false">Precificação</button>
             </div>
 
             <div class="painel-modal" id="painel-basicos">
@@ -423,6 +589,11 @@ export async function render(raiz, ctx) {
                 Só a loja selecionada pode ser editada.</p>
             </div>
 
+            <div class="painel-modal oculto" id="painel-precificacao">
+              ${painelPrecificacaoHtml(
+                Number(vinculo.custo_ultima_compra) || Number(vinculo.custo_reposicao) || 0)}
+            </div>
+
             <div class="linha-acoes" style="margin-top:12px">
               <button type="button" class="botao-primario" id="salvar">Salvar</button>
               <button type="button" id="cancelar">Cancelar</button>
@@ -443,9 +614,21 @@ export async function render(raiz, ctx) {
               .classList.toggle('oculto', aba.dataset.aba !== 'anomes');
             corpo.querySelector('#painel-cadastro')
               .classList.toggle('oculto', aba.dataset.aba !== 'cadastro');
+            corpo.querySelector('#painel-precificacao')
+              .classList.toggle('oculto', aba.dataset.aba !== 'precificacao');
+            if (aba.dataset.aba === 'precificacao') {
+              prec.sincronizar(
+                Number(corpo.querySelector('#custo-compra')?.value)
+                  || Number(corpo.querySelector('#custo-reposicao')?.value) || 0,
+                margemDoCadastro(cadastroAtual
+                  ? { margem_praticada: corpo.querySelector('#cad-margem')?.value,
+                      margem_lucro: corpo.querySelector('#cad-marckup')?.value }
+                  : null));
+            }
           });
         }
 
+        const prec = ligarPrecificacao(corpo);
         const campoVenda = corpo.querySelector('#valor-venda');
         const campoLucro = corpo.querySelector('#valor-lucro');
         const campoCusto = corpo.querySelector('#valor-custo');
@@ -532,6 +715,7 @@ export async function render(raiz, ctx) {
                 marckup: daLoja.linha.margem_lucro,
                 margem: daLoja.linha.margem_praticada }
             : null;
+          prec.sincronizar(null, margemDoCadastro(daLoja?.linha));
         };
 
         preencherCadastro();
@@ -759,6 +943,8 @@ export async function render(raiz, ctx) {
             role="tab" aria-selected="true">Dados Básicos</button>
           <button type="button" class="aba-modal" data-aba="anomes"
             role="tab" aria-selected="false">Dados Por Ano e Mês</button>
+          <button type="button" class="aba-modal" data-aba="precificacao"
+            role="tab" aria-selected="false">Precificação</button>
         </div>
 
         <div class="painel-modal" id="painel-basicos">
@@ -851,6 +1037,10 @@ export async function render(raiz, ctx) {
                    readonly style="background:#f1f5f9;font-weight:600"></label>
           </div>
         </div>
+
+        <div class="painel-modal oculto" id="painel-precificacao">
+          ${painelPrecificacaoHtml()}
+        </div>
         <div class="linha-acoes" style="margin-top:12px">
           <button type="button" class="botao-primario" id="ok" disabled>Adicionar</button>
           <button type="button" id="cancelar">Cancelar</button>
@@ -868,12 +1058,21 @@ export async function render(raiz, ctx) {
           .classList.toggle('oculto', aba.dataset.aba !== 'basicos');
         corpo.querySelector('#painel-anomes')
           .classList.toggle('oculto', aba.dataset.aba !== 'anomes');
+        corpo.querySelector('#painel-precificacao')
+          .classList.toggle('oculto', aba.dataset.aba !== 'precificacao');
+        if (aba.dataset.aba === 'precificacao') {
+          prec.sincronizar(
+            Number(corpo.querySelector('#novo-custo-compra')?.value)
+              || Number(corpo.querySelector('#novo-custo-reposicao')?.value) || 0,
+            null);
+        }
         if (aba.dataset.aba === 'basicos') {
           corpo.querySelector('#busca')?.focus();
         }
       });
     }
 
+    const prec = ligarPrecificacao(corpo);
     const busca = corpo.querySelector('#busca');
     const resultados = corpo.querySelector('#resultados');
     const selecionado = corpo.querySelector('#selecionado');
@@ -984,7 +1183,12 @@ export async function render(raiz, ctx) {
                 if (compra && !Number(compra.value)) {
                   compra.value = custos.ultimaCompra.toFixed(2);
                 }
+                prec.sincronizar(
+                  Number(compra?.value) || Number(reposicao?.value) || 0, null);
               }).catch(() => {});
+              analiseCadastro(atual.id, escolhido.id)
+                .then((linha) => prec.sincronizar(null, margemDoCadastro(linha)))
+                .catch(() => {});
             }
           });
         }
@@ -997,6 +1201,7 @@ export async function render(raiz, ctx) {
       botaoOk.disabled = true;
       selecionado.innerHTML = '';
       escolhido = null;
+      prec.reiniciar();
       clearTimeout(temporizadorBusca);
       temporizadorBusca = setTimeout(() => procurar(busca.value), 350);
     });
