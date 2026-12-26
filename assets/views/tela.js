@@ -112,22 +112,19 @@ async function analiseCadastro(lojaId, produtoId) {
 }
 
 
-/** Margem de lucro sobre o preço de venda a partir do Cadastro:
-    % Margem Praticada; sem ela, converte o % Markup Cadastro. */
-function margemDoCadastro(linha) {
-  const margem = Number(linha?.margem_praticada);
-  if (Number.isFinite(margem) && margem > 0) return margem;
-  const markup = Number(linha?.margem_lucro);
-  if (Number.isFinite(markup) && markup > 0) {
-    return (markup / (100 + markup)) * 100;
-  }
-  return 0;
+/** % Marckup Cadastro (aba Cadastro, coluna margem_lucro da Análise):
+    percentual de lucro sobre o preço de custo, sem conversão. */
+function markupDoCadastro(linha) {
+  if (!linha || linha.margem_lucro == null || linha.margem_lucro === '') return null;
+  const markup = Number(linha.margem_lucro);
+  return Number.isFinite(markup) ? markup : null;
 }
 
-/** Aba Precificação: calculadora de preço pelo método de margem.
-    Preço = (custo + despesas fixas) / (1 - taxa - margem - marketing),
-    percentuais sobre o preço de venda, sem tributos. */
-function painelPrecificacaoHtml(custoInicial = 0, margemInicial = 0) {
+/** Aba Precificação: calculadora de preço pelo % Marckup Cadastro.
+    Lucro = custo x markup; taxa e marketing são percentuais sobre o
+    preço de venda: Preço = (custo + despesas + lucro) / (1 - taxa - marketing),
+    sem tributos. */
+function painelPrecificacaoHtml(custoInicial = 0, markupInicial = 0) {
   const campo = (id, rotulo, ajuda, valor, prefixo, sufixo) => `
     <label class="campo" style="margin-bottom:4px"><span>${rotulo}</span>
       <span style="display:flex;align-items:center;gap:6px;border:1px solid #cbd5e1;
@@ -154,14 +151,14 @@ function painelPrecificacaoHtml(custoInicial = 0, margemInicial = 0) {
         ${campo('prec-despesas', 'Despesas fixas',
                 'Opcional. Embalagem, energia e outros custos.', '0', 'R$', '')}
       </div>
-      <p style="font-weight:600;margin:14px 0 8px">Percentuais sobre o preço de venda</p>
+      <p style="font-weight:600;margin:14px 0 8px">Percentuais</p>
       <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:12px">
         ${campo('prec-taxa', 'Taxa do meio de pagamento',
-                'Opcional. Cobrada em cada pedido.', '0', '', '%')}
-        ${campo('prec-margem', 'Margem de lucro', 'Lucro que você quer por venda.',
-                Number(margemInicial) > 0 ? Number(margemInicial).toFixed(2) : '0', '', '%')}
+                'Opcional. Sobre o preço de venda.', '0', '', '%')}
+        ${campo('prec-markup', '% Marckup Cadastro', 'Lucro sobre o preço de custo.',
+                Number(markupInicial) > 0 ? Number(markupInicial).toFixed(2) : '0', '', '%')}
         ${campo('prec-marketing', 'Investimento em marketing',
-                'Opcional. Anúncios e campanhas.', '0', '', '%')}
+                'Opcional. Sobre o preço de venda.', '0', '', '%')}
       </div>
       <div style="display:flex;align-items:center;gap:16px;margin-top:16px">
         <button type="button" id="prec-calcular"
@@ -196,16 +193,16 @@ function painelPrecificacaoHtml(custoInicial = 0, margemInicial = 0) {
       ${linha('prec-val-marketing', '#3b82f6',
               'Investimento em marketing <span id="prec-rot-marketing">(0,00%)</span>')}
       ${linha('prec-val-lucro', '#22c55e',
-              'Lucro <span id="prec-rot-margem">(0,00%)</span>')}
+              'Lucro <span id="prec-rot-markup">(0,00%)</span>')}
       <p style="color:rgba(255,255,255,.65);font-size:12px;margin:14px 0 0">
-        Sugestão pelo método de margem, sem tributos.</p>
+        Sugestão pelo % Marckup Cadastro sobre o custo, sem tributos.</p>
     </div>
   </div>
   <style>@media (max-width:760px){.prec-grade{grid-template-columns:1fr !important}}</style>`;
 }
 
 function ligarPrecificacao(corpo) {
-  const ids = ['prec-custo', 'prec-despesas', 'prec-taxa', 'prec-margem', 'prec-marketing'];
+  const ids = ['prec-custo', 'prec-despesas', 'prec-taxa', 'prec-markup', 'prec-marketing'];
   const campo = (id) => corpo.querySelector(`#${id}`);
   const numero = (id) => Number(String(campo(id)?.value ?? '').replace(',', '.')) || 0;
   const brl = (v) => v.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
@@ -216,24 +213,25 @@ function ligarPrecificacao(corpo) {
     const custo = numero('prec-custo');
     const despesas = numero('prec-despesas');
     const taxa = numero('prec-taxa');
-    const margem = numero('prec-margem');
+    const markup = numero('prec-markup');
     const marketing = numero('prec-marketing');
-    const somaPct = taxa + margem + marketing;
+    const somaPctVenda = taxa + marketing;
+    const lucro = custo * markup / 100;
     const erro = campo('prec-erro');
     let preco = 0;
-    if (custo + despesas <= 0) {
+    if (custo <= 0) {
       erro.textContent = 'Informe o preço de custo para calcular.';
-    } else if (somaPct >= 100) {
-      erro.textContent = 'Taxa + margem + marketing somam 100% ou mais: reduza os percentuais.';
+    } else if (somaPctVenda >= 100) {
+      erro.textContent = 'Taxa + marketing somam 100% ou mais do preço de venda: reduza os percentuais.';
     } else {
       erro.textContent = '';
-      preco = (custo + despesas) / (1 - somaPct / 100);
+      preco = (custo + despesas + lucro) / (1 - somaPctVenda / 100);
     }
     const partes = {
       custo, despesas,
       taxa: preco * taxa / 100,
       marketing: preco * marketing / 100,
-      lucro: preco * margem / 100,
+      lucro: preco > 0 ? lucro : 0,
     };
     campo('prec-preco').textContent = brl(preco);
     for (const [nome, valor] of Object.entries(partes)) {
@@ -243,7 +241,7 @@ function ligarPrecificacao(corpo) {
     }
     campo('prec-rot-taxa').textContent = pct(taxa);
     campo('prec-rot-marketing').textContent = pct(marketing);
-    campo('prec-rot-margem').textContent = pct(margem);
+    campo('prec-rot-markup').textContent = pct(markup);
   };
 
   for (const id of ids) {
@@ -257,13 +255,14 @@ function ligarPrecificacao(corpo) {
   calcular();
 
   return {
-    // Pré-preenche custo/margem sem sobrescrever o que foi digitado na aba.
-    sincronizar(custo, margem) {
+    // Pré-preenche custo/% Marckup Cadastro sem sobrescrever o digitado na aba.
+    sincronizar(custo, markup) {
       if (Number(custo) > 0 && !tocados.has('prec-custo')) {
         campo('prec-custo').value = Number(custo).toFixed(2);
       }
-      if (Number(margem) > 0 && !tocados.has('prec-margem')) {
-        campo('prec-margem').value = Number(margem).toFixed(2);
+      if (markup != null && Number.isFinite(Number(markup))
+          && !tocados.has('prec-markup')) {
+        campo('prec-markup').value = Number(markup).toFixed(2);
       }
       calcular();
     },
@@ -620,9 +619,8 @@ export async function render(raiz, ctx) {
               prec.sincronizar(
                 Number(corpo.querySelector('#custo-compra')?.value)
                   || Number(corpo.querySelector('#custo-reposicao')?.value) || 0,
-                margemDoCadastro(cadastroAtual
-                  ? { margem_praticada: corpo.querySelector('#cad-margem')?.value,
-                      margem_lucro: corpo.querySelector('#cad-marckup')?.value }
+                markupDoCadastro(cadastroAtual
+                  ? { margem_lucro: corpo.querySelector('#cad-marckup')?.value }
                   : null));
             }
           });
@@ -715,7 +713,7 @@ export async function render(raiz, ctx) {
                 marckup: daLoja.linha.margem_lucro,
                 margem: daLoja.linha.margem_praticada }
             : null;
-          prec.sincronizar(null, margemDoCadastro(daLoja?.linha));
+          prec.sincronizar(null, markupDoCadastro(daLoja?.linha));
         };
 
         preencherCadastro();
@@ -1187,7 +1185,7 @@ export async function render(raiz, ctx) {
                   Number(compra?.value) || Number(reposicao?.value) || 0, null);
               }).catch(() => {});
               analiseCadastro(atual.id, escolhido.id)
-                .then((linha) => prec.sincronizar(null, margemDoCadastro(linha)))
+                .then((linha) => prec.sincronizar(null, markupDoCadastro(linha)))
                 .catch(() => {});
             }
           });
