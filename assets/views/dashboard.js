@@ -1137,13 +1137,14 @@ export async function render(raiz, ctx) {
       const selecionados = [];
       const contagemLoja = [0, 0, 0, 0];
       for (const [n, i] of lista.entries()) {
+        if (String(i.sku) === '100255') continue;
         const est = e4(i.produto_id);
         const situacoes = [];
         est.forEach((estoque, idx) => {
           const item = itemLoja.get(`${i.produto_id}|${LOJAS[idx][0]}`);
           let motivo = '';
-          if (estoque == null) motivo = 'não cadastrado';
-          else if (estoque <= 0) motivo = estoque < 0 ? 'estoque negativo' : 'estoque zerado';
+          // Produto não cadastrado na loja não é alerta neste relatório.
+          if (estoque != null && estoque <= 0) motivo = estoque < 0 ? 'estoque negativo' : 'estoque zerado';
           else if (item && !item.excl_giro && item.media > 0 && item.cobertura != null && item.cobertura < 5) {
             motivo = `cobertura ${nu(item.cobertura, 1)} d`;
           }
@@ -1155,7 +1156,7 @@ export async function render(raiz, ctx) {
       if (!selecionados.length) throw new Error('Nenhum produto da Curva A está em ruptura ou estoque baixo.');
       botao.textContent = 'Publicando…';
       const titulo = 'Curva A Rupturas — setembro a novembro de 2026';
-      const estFmt = (v, alerta) => v == null ? '<span class="alerta">não cadastrado</span>'
+      const estFmt = (v, alerta) => v == null ? '—'
         : `<span style="color:${v < 0 ? '#c62828' : v > 0 ? '#00897b' : '#ef6c00'};font-weight:700">${nu(v, 2)}</span>${alerta ? ' <span class="alerta">⚠</span>' : ''}`;
       const totaisEst = [0,1,2,3].map((idx) => selecionados.reduce((s2,x)=>s2+(x.est[idx]||0),0));
       const totalEst = totaisEst.reduce((a,b)=>a+b,0);
@@ -1184,7 +1185,7 @@ export async function render(raiz, ctx) {
         td.foto{text-align:center}td.foto img{width:34px;height:34px;object-fit:contain}tfoot th{background:#e5e7eb;color:#111827}
         .celula-alerta{background:#fff1f2}.alerta{color:#c62828;font-weight:800}.badge{display:inline-block;background:#fee2e2;color:#991b1b;border-radius:999px;padding:2px 7px;margin:1px;font-size:9px;font-weight:700;white-space:nowrap}
         .rodape{margin-top:10px;font-size:8.5px;color:#6b7280}@page{size:A4 landscape;margin:10mm}@media print{body{background:#fff;padding:0}.rolagem{overflow:visible}table{min-width:0}}</style></head><body>
-        <div class="topo"><div><h1>${titulo}</h1><div class="sub">Mesmo relatório da Curva A da Holding Geral, somente com produtos em ruptura ou estoque baixo em pelo menos uma loja. Critério do Dashboard: estoque zerado/negativo, produto não cadastrado na loja ou cobertura menor que 5 dias (estoque atual ÷ venda média diária set–nov/2026). Posição original da Curva A preservada na coluna #.</div></div>
+        <div class="topo"><div><h1>${titulo}</h1><div class="sub">Mesmo relatório da Curva A da Holding Geral, somente com produtos em ruptura ou estoque baixo em pelo menos uma loja. Critério do Dashboard: estoque zerado/negativo ou cobertura menor que 5 dias (estoque atual ÷ venda média diária set–nov/2026). SKU 100255 excluído e produto não cadastrado na loja não conta como alerta. Posição original da Curva A preservada na coluna #.</div></div>
         <div class="direita">Emissão: <strong>${new Date().toLocaleString('pt-BR')}</strong><br>${nu(selecionados.length)} de ${nu(lista.length)} produtos da Curva A</div></div>
         <div class="resumo">${lojasEnc.map(([a,b],idx)=>`<span>${a} · ${b}: ${nu(contagemLoja[idx])} em alerta</span>`).join('')}</div>
         <div class="rolagem"><table><thead><tr><th>#</th><th>Foto</th><th>SKU</th><th>EAN</th><th>Descrição</th><th>Un.</th><th class="num">Preço de Venda</th>
