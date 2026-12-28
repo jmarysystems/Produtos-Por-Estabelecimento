@@ -4,6 +4,14 @@ import * as ui from '../ui.js?v=20261205g';
 
 const TAMANHO = 100;
 
+// Busca por descrição: termos separados por espaço ou % (ex.: acucar%estrela),
+// cada termo precisa aparecer, em qualquer ordem e com ou sem acento.
+const VARIANTES = { a:'aáàâãä', e:'eéèêë', i:'iíìîï', o:'oóòôõö', u:'uúùûü', c:'cç', n:'nñ' };
+const padroesDescricao = (t) => String(t || '')
+  .normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+  .toLowerCase().split(/[^a-z0-9]+/).filter(Boolean)
+  .map((termo) => [...termo].map((ch) => VARIANTES[ch] ? `[${VARIANTES[ch]}]` : ch).join(''));
+
 
 /**
  * Compra somada das notas (Análise de Preço de Venda): quantidade =
@@ -387,7 +395,7 @@ export async function render(raiz, ctx) {
     if (termo) {
       if (campo === 'sku') q = q.eq('sku', termo);
       else if (campo === 'ean') q = q.eq('ean', termo);
-      else if (campo === 'descricao') q = q.ilike('descricao', `%${termo}%`);
+      else if (campo === 'descricao') { for (const padrao of padroesDescricao(termo)) q = q.filter('descricao', 'imatch', padrao); }
       else q = q.or(`sku.ilike.%${termo}%,ean.ilike.%${termo}%,descricao.ilike.%${termo}%`);
     }
 
