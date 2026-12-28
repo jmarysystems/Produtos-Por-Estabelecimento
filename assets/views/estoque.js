@@ -32,7 +32,8 @@ export async function render(raiz, ctx) {
   const lojas = await listar('arm_lojas', { ordem: 'nome' });
   const colunas = lojas.map((l) => ({ ...l, ...separar(l) }));
 
-  let termoSkuEan = '';
+  let termoSku = '';
+  let termoEan = '';
   let termoDescricao = '';
   let termoMarca = '';
   let marcaIds = null;   // null = sem filtro de marca
@@ -47,8 +48,10 @@ export async function render(raiz, ctx) {
   raiz.innerHTML = `
     <div class="cartao" style="margin-bottom:16px">
       <div class="grade grade-3" style="max-width:1200px">
-        <label class="campo"><span>SKU/EAN</span>
-          <input type="search" id="filtro-sku-ean" placeholder="SKU ou EAN"></label>
+        <label class="campo"><span>SKU</span>
+          <input type="search" id="filtro-sku" placeholder="SKU exato"></label>
+        <label class="campo"><span>EAN</span>
+          <input type="search" id="filtro-ean" placeholder="EAN exato"></label>
         <label class="campo"><span>Descrição do Produto</span>
           <input type="search" id="filtro-descricao" placeholder="Descrição do produto"></label>
         <label class="campo"><span>Marca</span>
@@ -155,7 +158,8 @@ export async function render(raiz, ctx) {
   const campoArquivo = raiz.querySelector('#arquivo');
   let modoImportacao = 'padrao';
   let fornecedor = null;   // { id, nome }
-  const filtroSkuEan = raiz.querySelector('#filtro-sku-ean');
+  const filtroSku = raiz.querySelector('#filtro-sku');
+  const filtroEan = raiz.querySelector('#filtro-ean');
   const filtroDescricao = raiz.querySelector('#filtro-descricao');
   const filtroMarca = raiz.querySelector('#filtro-marca');
   const situacaoSelect = raiz.querySelector('#situacao');
@@ -169,14 +173,10 @@ export async function render(raiz, ctx) {
   function aplicarProdutoFiltros(q, prefixo = '') {
     const p = prefixo ? `${prefixo}.` : '';
     if (situacao !== 'todos') q = q.eq(`${p}ativo`, situacao === 'ativo');
-    if (termoSkuEan) {
-      if (prefixo) {
-        q = q.or(`sku.ilike.%${termoSkuEan}%,ean.ilike.%${termoSkuEan}%`,
-          { foreignTable: prefixo });
-      } else {
-        q = q.or(`sku.ilike.%${termoSkuEan}%,ean.ilike.%${termoSkuEan}%`);
-      }
-    }
+    // SKU e EAN separados e exatos: 49045 no SKU retorna só o SKU 49045,
+    // sem trazer produtos cujo EAN contém esse trecho.
+    if (termoSku) q = q.eq(`${p}sku`, termoSku);
+    if (termoEan) q = q.eq(`${p}ean`, termoEan);
     for (const padrao of padroesDescricao(termoDescricao)) q = q.filter(`${p}descricao`, 'imatch', padrao);
     if (marcaIds) q = q.in(`${p}marca_id`, marcaIds.length ? marcaIds : ['00000000-0000-0000-0000-000000000000']);
     return q;
@@ -1113,7 +1113,7 @@ export async function render(raiz, ctx) {
     <div>
       <h1>Relatório Executivo de Posição de Estoque</h1>
       <div class="sub">Análise Comparativa por Estabelecimento${
-        [termoSkuEan, termoDescricao, termoMarca].filter(Boolean).length ? ` • Filtro: “${[termoSkuEan, termoDescricao, termoMarca].filter(Boolean).join(' / ')}”` : ''} (${linhas.length} SKUs)</div>
+        [termoSku, termoEan, termoDescricao, termoMarca].filter(Boolean).length ? ` • Filtro: “${[termoSku, termoEan, termoDescricao, termoMarca].filter(Boolean).join(' / ')}”` : ''} (${linhas.length} SKUs)</div>
     </div>
     <div class="direita">
       Emissão: <strong>${new Date().toLocaleDateString('pt-BR')}</strong><br>
@@ -1464,10 +1464,17 @@ export async function render(raiz, ctx) {
   botaoImprimir.addEventListener('click', imprimir);
 
   let temporizador = null;
-  filtroSkuEan.addEventListener('input', () => {
+  filtroSku.addEventListener('input', () => {
     clearTimeout(temporizador);
     temporizador = setTimeout(() => {
-      termoSkuEan = limparTermo(filtroSkuEan.value);
+      termoSku = limparTermo(filtroSku.value);
+      carregar(true);
+    }, 350);
+  });
+  filtroEan.addEventListener('input', () => {
+    clearTimeout(temporizador);
+    temporizador = setTimeout(() => {
+      termoEan = limparTermo(filtroEan.value);
       carregar(true);
     }, 350);
   });
