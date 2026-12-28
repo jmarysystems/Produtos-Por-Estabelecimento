@@ -3,6 +3,14 @@ import { sb, listar, atualizar } from '../api.js?v=20261205g';
 import * as ui from '../ui.js?v=20261205g';
 
 const TAMANHO = 100;
+
+// Busca por descrição: termos separados por espaço ou % (ex.: acucar%estrela),
+// cada termo precisa aparecer, em qualquer ordem e com ou sem acento.
+const VARIANTES = { a:'aáàâãä', e:'eéèêë', i:'iíìîï', o:'oóòôõö', u:'uúùûü', c:'cç', n:'nñ' };
+const padroesDescricao = (t) => String(t || '')
+  .normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+  .toLowerCase().split(/[^a-z0-9]+/).filter(Boolean)
+  .map((termo) => [...termo].map((ch) => VARIANTES[ch] ? `[${VARIANTES[ch]}]` : ch).join(''));
 const MAX_EXPORT = 30000;
 
 const separar = (loja) => {
@@ -169,7 +177,7 @@ export async function render(raiz, ctx) {
         q = q.or(`sku.ilike.%${termoSkuEan}%,ean.ilike.%${termoSkuEan}%`);
       }
     }
-    if (termoDescricao) q = q.ilike(`${p}descricao`, `%${termoDescricao}%`);
+    for (const padrao of padroesDescricao(termoDescricao)) q = q.filter(`${p}descricao`, 'imatch', padrao);
     if (marcaIds) q = q.in(`${p}marca_id`, marcaIds.length ? marcaIds : ['00000000-0000-0000-0000-000000000000']);
     return q;
   }
@@ -1466,7 +1474,7 @@ export async function render(raiz, ctx) {
   filtroDescricao.addEventListener('input', () => {
     clearTimeout(temporizador);
     temporizador = setTimeout(() => {
-      termoDescricao = limparTermo(filtroDescricao.value);
+      termoDescricao = filtroDescricao.value.trim();
       carregar(true);
     }, 350);
   });
